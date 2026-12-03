@@ -2,10 +2,14 @@ import type { StrikeResult } from '../analysis/analyzer';
 import { midiName } from '../analysis/notes';
 import { num, signed } from '../format';
 import { Needle, Row, Section, Tick } from './parts';
+import { PickupCurve } from './PickupCurve';
+import { PICKUP_STRIKES, pickupStats } from '../store';
 
 export interface VoiceProps {
   last: StrikeResult | null;
-  reference: { midi: number; h2: number } | null;
+  reference: { midi: number; h2: number; offset?: number } | null;
+  /** Recent offset estimates for the last key, newest last. */
+  pickupHistory?: number[];
   onCapture: () => void;
   onClearReference: () => void;
 }
@@ -18,6 +22,17 @@ export function Voice(p: VoiceProps) {
   const hasH2 = Number.isFinite(h2);
   const ref = p.reference;
   const ok = ref !== null && hasH2 && Math.abs(h2 - ref.h2) <= MATCH_DB;
+
+  const fit = p.last?.pickup ?? null;
+  const stats = pickupStats(p.pickupHistory);
+  const refOffset = ref?.offset;
+  let pickupHint = `Strike this key ${PICKUP_STRIKES} times, soft to hard. The estimate averages them. 1 w is one curve width, roughly the pickup's useful zone.`;
+  if (fit && !fit.confident) pickupHint = 'The decay did not fit the model well. Let the note ring, avoid touching the tine, and strike again.';
+  else if (stats && stats.n >= PICKUP_STRIKES) {
+    if (stats.mean < 0.3) pickupHint = 'Close to centre: strong 2nd harmonic, hollow and thin. Move the tine off centre for more fundamental.';
+    else if (stats.mean > 1.5) pickupHint = 'Far off centre: clean and quiet, little bark. Move the tine toward centre for more drive.';
+    else pickupHint = 'On the slope of the curve: the usual working zone. Match the other keys to your reference.';
+  }
 
   let hint = 'Strike a key you like and capture it as the reference. Then match the others to it by moving each tine sideways at the pickup.';
   if (ref && hasH2) {
@@ -71,6 +86,29 @@ export function Voice(p: VoiceProps) {
         <Row index="03.1" label="Level, peak">
           <span class="mono">{p.last ? `${num(p.last.peakDb, 1)} dBFS` : '—'}</span>
         </Row>
+      </Section>
+
+      <Section index="04" title="Pickup curve" aside={<span class="muted">estimate</span>}>
+        <PickupCurve fit={fit} offset={stats ? stats.mean : fit?.offset ?? null} />
+        <p class="meta muted">Tine drawn on one side: from the sound alone, left and right of centre are the same.</p>
+        <Row index="04.1" label="Offset from centre">
+          <span class="mono">{stats ? `${num(stats.mean, 2)} w` : '—'}</span>
+        </Row>
+        <Row index="04.2" label={`Spread, ${stats?.n ?? 0} of ${PICKUP_STRIKES} strikes`}>
+          <span class="mono">{stats && stats.n > 1 ? `±${num(stats.spread / 2, 2)} w` : '—'}</span>
+        </Row>
+        <Row index="04.3" label="Swing at strike → end">
+          <span class="mono">{fit ? `${num(fit.swing, 2)} → ${num(fit.swingEnd, 2)} w` : '—'}</span>
+        </Row>
+        <Row index="04.4" label="Fit error">
+          <span class="mono">{fit ? `${num(fit.errorDb, 1)} dB${fit.confident ? '' : ' · weak'}` : '—'}</span>
+        </Row>
+        {refOffset !== undefined && stats && (
+          <Row index="04.5" label="Vs reference">
+            <span class="mono">{signed(stats.mean - refOffset, 2)} w</span>
+          </Row>
+        )}
+        <p class="hint">{pickupHint}</p>
       </Section>
 
       <div class="pair">

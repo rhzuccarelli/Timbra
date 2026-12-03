@@ -218,3 +218,7 @@ p { margin: 0; }
 .listen-db { text-align: right; }
 .listen-restart { grid-column: 3; padding: 2px 8px; }
 .live-tag { font-family: 'OCR B', monospace; font-size: 10px; border: 1px solid var(--ink); padding: 0 4px; }
+
+/* Pickup curve (Voice 04) */
+.pickup-curve { width: 100%; height: auto; display: block; color: var(--ink); }
+.pickup-curve .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }

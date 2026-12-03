@@ -3,7 +3,7 @@ import type { LevelEvent, LiveReading, StrikeResult } from './analysis/analyzer'
 import { midiName } from './analysis/notes';
 import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/engine';
 import { num } from './format';
-import { KEY_RANGE, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
+import { KEY_RANGE, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
 import { ListenBar } from './ui/ListenBar';
 import { KeyMap, type MapMeasure } from './ui/KeyMap';
 import { Noise } from './ui/Noise';
@@ -69,6 +69,10 @@ export function App() {
             const next: Readings = { ...prev, cents: { ...prev.cents, [r.midi]: r.cents } };
             const h2 = r.harmonicsDb[1];
             if (Number.isFinite(h2)) next.voicing = { ...prev.voicing, [r.midi]: h2 };
+            if (r.pickup?.confident) {
+              const list = [...(prev.pickup?.[r.midi] ?? []), r.pickup.offset].slice(-PICKUP_STRIKES);
+              next.pickup = { ...prev.pickup, [r.midi]: list };
+            }
             saveReadings(next);
             return next;
           });
@@ -183,9 +187,11 @@ export function App() {
           <Voice
             last={last}
             reference={readings.reference}
+            pickupHistory={last ? readings.pickup[last.midi] : undefined}
             onCapture={() => {
               if (!last || !Number.isFinite(last.harmonicsDb[1])) return;
-              const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1] } };
+              const offset = pickupStats(readings.pickup[last.midi])?.mean;
+              const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset } };
               setReadings(next);
               saveReadings(next);
             }}
@@ -227,7 +233,7 @@ export function App() {
             inputLabel={inputLabel}
             onChange={update}
             onClearReadings={() => {
-              const next: Readings = { cents: {}, voicing: {}, reference: null };
+              const next: Readings = { cents: {}, voicing: {}, pickup: {}, reference: null };
               setReadings(next);
               saveReadings(next);
             }}

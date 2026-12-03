@@ -9,8 +9,8 @@ Version 0.1 is the first milestone: the audio prototype with the tuning screen.
 | Screen | What it does |
 | --- | --- |
 | 01 Tune | Detects each key strike, ignores the sharp attack, and reads the settled pitch in cents. Needle, strobe and a pitch trace of the whole strike. Guided walk moves to the next key once a key is in tolerance (±1, ±3 or ±5 cents). Key lock keeps the reading on one key. |
-| 02 Voice | Harmonics H1 to H8 of the last strike and the voicing value (H2 − H1 in dB). Capture a key as the reference and match the others to it. |
-| 03 Map | All 73 keys of the Mark I, by octave: in tolerance, close, needs work, not measured. Pitch or voicing. Tap a key to tune it or start a guided walk there. |
+| 02 Voice | Harmonics H1 to H8 of the last strike and the voicing value (H2 − H1 in dB). Capture a key as the reference and match the others to it. **Pickup curve (estimate)**: where the tine rests on the pickup's magnetic curve, and how far it swings, worked out from how the harmonics change as the note decays. Averages the last 3 strikes of each key. |
+| 03 Map | All 73 keys of the Mark I, by octave: in tolerance, close, needs work, not measured. Pitch, voicing, or pickup offset against the reference key (±0,1 and ±0,25 curve widths). Tap a key to tune it or start a guided walk there. |
 | 04 Noise | Noise floor and signal to noise. Hum detection comes in milestone 4. |
 | Settings | Input device, channel (mix, left or right, for stereo interfaces like the TP-7), A4, keep the screen awake. |
 
@@ -45,6 +45,8 @@ Audio input needs a secure page: `localhost` works, and so does the https GitHub
 - **Listening bar**: under the header on every screen, with an input meter and the noise floor. It says when iOS has paused audio (a tap resumes it), when no audio is arriving, or when the input is unplugged.
 - **Pitch**: the McLeod method finds the key; a long, zero-padded FFT over the settled part of the note (from 150 ms to about 1.35 s) refines the frequency from the first four harmonics.
 - **Accuracy on synthetic strikes**: within ±0.2 cents from A2 up, ±0.5 cents on the lowest octave (see `tests/analyzer.test.ts`).
+
+- **Pickup curve** (`src/analysis/pickup.ts`): the model from the Rhodes action lab. Flux through the coil is φ(u) = 1/(1+u²), u being the tine tip's distance from the pickup centre in curve widths (w); the tine swings as u = offset + a₀·e^(−t/τ)·sin ωt and the coil gives dφ/dt. H1 to H3 are measured every few tens of milliseconds through the decay and (offset, a₀, τ) are fitted to them with a grid search. It is an estimate in curve widths, not millimetres, and assumes the pickup behaves like the model; the sign of the offset (which side of centre) cannot be heard. A centred tine gives mostly even harmonics (hollow, little fundamental); further off centre the sound gets cleaner and quieter. Strike each key 3 times, soft to hard, to calibrate against your own Rhodes.
 
 Browser voice processing (echo cancellation, noise suppression, automatic gain) is switched off; the Tune screen warns if a browser keeps it on.
 
