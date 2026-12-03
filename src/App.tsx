@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { LevelEvent, StrikeResult } from './analysis/analyzer';
+import type { LevelEvent, LiveReading, StrikeResult } from './analysis/analyzer';
 import { midiName } from './analysis/notes';
-import { AudioEngine, listInputs, ScreenAwake } from './audio/engine';
+import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/engine';
 import { num } from './format';
 import { KEY_RANGE, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
+import { ListenBar } from './ui/ListenBar';
 import { KeyMap, type MapMeasure } from './ui/KeyMap';
 import { Noise } from './ui/Noise';
 import { Settings } from './ui/Settings';
@@ -36,6 +37,8 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('tune');
   const [level, setLevel] = useState<LevelEvent | null>(null);
   const [last, setLast] = useState<StrikeResult | null>(null);
+  const [liveReading, setLive] = useState<LiveReading | null>(null);
+  const [engineState, setEngineState] = useState<EngineState>('starting');
   const [currentMidi, setCurrentMidi] = useState(57); // A3
   const [lock, setLock] = useState(false);
   const [inputs, setInputs] = useState<{ id: string; label: string }[]>([]);
@@ -52,8 +55,14 @@ export function App() {
   const engine = useMemo(
     () =>
       new AudioEngine({
-        onLevel: setLevel,
+        onLevel: (l) => {
+          setLevel(l);
+          if (!l.capturing) setLive(null);
+        },
+        onLive: setLive,
+        onState: setEngineState,
         onStrike: (r) => {
+          setLive(null);
           const { settings: s, lock: locked, currentMidi: cur } = live.current;
           setLast(r);
           setReadings((prev) => {
@@ -145,19 +154,20 @@ export function App() {
           <span class="strong">{title}</span>
         </div>
         <div class="pair-tight center">
-          <span class={`meta mono nowrap ${level?.capturing ? '' : 'muted'}`} aria-label="Input level">
-            IN {level ? num(level.db, 0) : '—'} dBFS · A4 {settings.a4}
-          </span>
+          <span class="meta mono nowrap muted">A4 {settings.a4}</span>
           <button type="button" class={`btn ${screen === 'settings' ? 'outlined' : 'quiet'}`} onClick={() => setScreen('settings')}>
             Settings
           </button>
         </div>
       </header>
 
+      <ListenBar state={engineState} level={level} inputName={inputLabel?.split(' · ')[0] ?? null} onRestart={() => void start()} />
+
       <main class="content">
         {screen === 'tune' && (
           <Tune
             last={last}
+            live={liveReading}
             currentMidi={currentMidi}
             walk={settings.walk}
             lock={lock}

@@ -37,9 +37,20 @@ export interface LevelEvent {
   capturing: boolean;
 }
 
+/** Provisional reading while a note is still ringing. The StrikeResult replaces it. */
+export interface LiveReading {
+  midi: number;
+  name: string;
+  f0: number;
+  cents: number;
+  /** Seconds since the strike. */
+  t: number;
+}
+
 export interface AnalyzerEvents {
   levels: LevelEvent[];
   strikes: StrikeResult[];
+  live: LiveReading[];
 }
 
 const HOP = 512;
@@ -50,6 +61,12 @@ const MIN_CAPTURE_S = 0.35;
 const ONSET_OVER_FLOOR_DB = 20;
 const ONSET_JUMP_DB = 6;
 const END_OVER_FLOOR_DB = 8;
+/** First live reading this long after the strike (settle time plus a short window). */
+const LIVE_FIRST_S = SETTLE_S + 0.09;
+/** Then one live reading every this many hops (about 60 ms at 48 kHz). */
+const LIVE_EVERY_HOPS = 6;
+/** Live readings use at most this much of the settled tone. */
+const LIVE_WINDOW_S = 0.5;
 
 function rmsDb(x: Samples): number {
   let s = 0;
@@ -88,7 +105,7 @@ export class Analyzer {
   }
 
   push(block: Samples): AnalyzerEvents {
-    const events: AnalyzerEvents = { levels: [], strikes: [] };
+    const events: AnalyzerEvents = { levels: [], strikes: [], live: [] };
     let i = 0;
     while (i < block.length) {
       const take = Math.min(HOP - this.hopFill, block.length - i);
@@ -118,6 +135,7 @@ export class Analyzer {
       } else {
         this.capture.push(h);
         this.captureHops++;
+        this.maybeLive(events);
       }
     }
     if (!this.capturing) {
@@ -135,8 +153,22 @@ export class Analyzer {
     this.lastHop = h;
   }
 
-  private finish(events: AnalyzerEvents): void {
-    this.capturing = false;
+  private nextLiveHop = 0;
+
+  private maybeLive(events: AnalyzerEvents): void {
+    const sr = this.sampleRate;
+    const firstHop = Math.ceil((LIVE_FIRST_S * sr) / HOP) + 1;
+    if (this.captureHops < firstHop) {
+      this.nextLiveHop = firstHop;
+      return;
+    }
+    if (this.captureHops < this.nextLiveHop) return;
+    this.nextLiveHop = this.captureHops + LIVE_EVERY_HOPS;
+    const r = liveReading(this.joinCapture(), HOP, sr, this.options);
+    if (r) events.live.push(r);
+  }
+
+  private joinCapture(): Float32Array {
     const total = this.capture.reduce((n, c) => n + c.length, 0);
     const samples = new Float32Array(total);
     let o = 0;
@@ -144,12 +176,43 @@ export class Analyzer {
       samples.set(c, o);
       o += c.length;
     }
+    return samples;
+  }
+
+  private finish(events: AnalyzerEvents): void {
+    this.capturing = false;
+    const samples = this.joinCapture();
     this.capture = [];
     this.captureHops = 0;
     const preRoll = HOP; // one hop from before the onset
     const result = analyzeStrike(samples, preRoll, this.sampleRate, this.options, this.floorDb);
     if (result) events.strikes.push(result);
   }
+}
+
+/**
+ * Quick pitch of a note that is still ringing: the settled tone so far, at most
+ * the last LIVE_WINDOW_S. Less precise than analyzeStrike, but within a few
+ * tenths of a second of the strike.
+ */
+export function liveReading(samples: Samples, onset: number, sampleRate: number, options: AnalyzerOptions): LiveReading | null {
+  const sr = sampleRate;
+  const settleStart = onset + Math.round(SETTLE_S * sr);
+  const start = Math.max(settleStart, samples.length - Math.round(LIVE_WINDOW_S * sr));
+  const x = samples.subarray(start);
+  if (x.length < 2048) return null;
+  const { a4, lockMidi } = options;
+  let coarse: number;
+  if (lockMidi != null) coarse = midiToFreq(lockMidi, a4);
+  else {
+    const p = mpm(x.subarray(Math.max(0, x.length - 8192)), sr);
+    if (!p || p.clarity < 0.6) return null;
+    coarse = p.freq;
+  }
+  const refined = refineF0(x, sr, coarse, 4, lockMidi != null ? 0.06 : 0.04);
+  if (!Number.isFinite(refined.f0)) return null;
+  const midi = lockMidi ?? Math.round(freqToMidi(refined.f0, a4));
+  return { midi, name: midiName(midi), f0: refined.f0, cents: cents(refined.f0, midiToFreq(midi, a4)), t: (samples.length - onset) / sr };
 }
 
 /**

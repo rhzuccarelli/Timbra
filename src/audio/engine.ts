@@ -1,11 +1,20 @@
-import type { AnalyzerOptions, LevelEvent, StrikeResult } from '../analysis/analyzer';
+import type { AnalyzerOptions, LevelEvent, LiveReading, StrikeResult } from '../analysis/analyzer';
 import type { ToWorker } from '../analysis/worker';
 
 export type InputChannel = 'mix' | 0 | 1;
 
+/**
+ * running: audio is arriving. suspended: the browser paused audio (iOS does this
+ * after a call, Siri, another app, or the screen locking); a tap resumes it.
+ * silent: running but no audio blocks are arriving. ended: the input went away.
+ */
+export type EngineState = 'starting' | 'running' | 'suspended' | 'silent' | 'ended';
+
 export interface EngineCallbacks {
   onLevel(level: LevelEvent): void;
   onStrike(result: StrikeResult): void;
+  onLive?(reading: LiveReading): void;
+  onState?(state: EngineState): void;
 }
 
 export interface InputInfo {
@@ -25,8 +34,36 @@ export class AudioEngine {
   private stream: MediaStream | null = null;
   private node: AudioWorkletNode | null = null;
   private worker: Worker | null = null;
+  private lastBlockAt = 0;
+  private watchdog: number | undefined;
+  private state: EngineState = 'starting';
+  private trackEnded = false;
+
   private onVisible = () => {
-    if (document.visibilityState === 'visible' && this.ctx?.state !== 'running') void this.ctx?.resume();
+    if (document.visibilityState === 'visible') this.resume();
+  };
+  /** iOS only resumes audio from a user gesture, so any tap tries again. */
+  private onGesture = () => this.resume();
+
+  /** Try to restart audio the browser paused. Safe to call any time. */
+  resume(): void {
+    const ctx = this.ctx;
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+  }
+
+  private setState(next: EngineState): void {
+    if (next === this.state) return;
+    this.state = next;
+    this.callbacks.onState?.(next);
+  }
+
+  private check = () => {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (this.trackEnded) this.setState('ended');
+    else if (ctx.state !== 'running') this.setState('suspended');
+    else if (performance.now() - this.lastBlockAt > 600) this.setState('silent');
+    else this.setState('running');
   };
 
   constructor(private callbacks: EngineCallbacks) {}
@@ -67,10 +104,15 @@ export class AudioEngine {
     this.worker = worker;
     worker.onmessage = (e: MessageEvent) => {
       if (e.data.type === 'level') this.callbacks.onLevel(e.data.level);
+      else if (e.data.type === 'live') this.callbacks.onLive?.(e.data.reading);
       else if (e.data.type === 'strike') this.callbacks.onStrike(e.data.result);
     };
     this.post({ type: 'init', sampleRate: ctx.sampleRate, options });
-    node.port.onmessage = (e: MessageEvent<Float32Array>) => this.post({ type: 'samples', data: e.data }, [e.data.buffer]);
+    node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+      this.lastBlockAt = performance.now();
+      if (this.state !== 'running') this.check();
+      this.post({ type: 'samples', data: e.data }, [e.data.buffer]);
+    };
 
     // Safari only runs a worklet that is connected to the output. Keep it silent.
     const mute = ctx.createGain();
@@ -78,8 +120,20 @@ export class AudioEngine {
     source.connect(node).connect(mute).connect(ctx.destination);
 
     document.addEventListener('visibilitychange', this.onVisible);
+    document.addEventListener('pointerdown', this.onGesture, true);
+    ctx.onstatechange = () => {
+      if (ctx.state !== 'running') this.resume();
+      this.check();
+    };
 
     const track = stream.getAudioTracks()[0];
+    this.trackEnded = false;
+    track.onended = () => {
+      this.trackEnded = true;
+      this.check();
+    };
+    this.lastBlockAt = performance.now();
+    this.watchdog = window.setInterval(this.check, 250);
     const s = (track.getSettings?.() ?? {}) as MediaTrackSettings;
     const processingOn = [
       s.echoCancellation ? 'echo cancellation' : '',
@@ -99,6 +153,9 @@ export class AudioEngine {
 
   stop(): void {
     document.removeEventListener('visibilitychange', this.onVisible);
+    document.removeEventListener('pointerdown', this.onGesture, true);
+    window.clearInterval(this.watchdog);
+    this.state = 'starting';
     this.stream?.getTracks().forEach((t) => t.stop());
     this.worker?.terminate();
     void this.ctx?.close();

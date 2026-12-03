@@ -22,9 +22,15 @@ scope.onmessage = (e) => {
     analyzer?.setOptions(msg.options);
   } else if (msg.type === 'samples' && analyzer) {
     const events = analyzer.push(msg.data);
+    const live = events.live[events.live.length - 1];
+    if (live) scope.postMessage({ type: 'live', reading: live });
     for (const s of events.strikes) scope.postMessage({ type: 'strike', result: s });
-    // About 20 level updates per second is plenty for a meter.
-    const last = events.levels[events.levels.length - 1];
-    if (last && levelCounter++ % 2 === 0) scope.postMessage({ type: 'level', level: last });
+    // About 23 level updates per second (blocks of 1024 at 48 kHz, every other one).
+    // Report the loudest hop so short peaks still show on the meter.
+    const levels = events.levels;
+    if (levels.length && levelCounter++ % 2 === 0) {
+      const loud = levels.reduce((a, b) => (b.db > a.db ? b : a));
+      scope.postMessage({ type: 'level', level: { ...levels[levels.length - 1], db: loud.db } });
+    }
   }
 };

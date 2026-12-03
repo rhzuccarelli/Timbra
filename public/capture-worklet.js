@@ -1,9 +1,9 @@
-// Collects input audio in blocks of 2048 samples and sends them to the page.
+// Collects input audio in blocks of 1024 samples (about 21 ms) and sends them to the page.
 // channel: 'mix' averages all input channels; 0 or 1 picks one (e.g. TP-7 left or right).
 class TimbraCapture extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.size = 2048;
+    this.size = 1024;
     this.buf = new Float32Array(this.size);
     this.fill = 0;
     this.channel = 'mix';
