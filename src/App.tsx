@@ -6,6 +6,9 @@ import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/
 import { num } from './format';
 import { KEY_RANGE, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
 import { ListenBar } from './ui/ListenBar';
+import { dynamicOf, zoneById, zoneCentre, type Dynamic } from './analysis/zones';
+import { measuredSwing, nextDynamic } from './analysis/dynamics';
+import { Dynamics } from './ui/Dynamics';
 import { KeyMap, type MapMeasure } from './ui/KeyMap';
 import { Noise } from './ui/Noise';
 import { Settings } from './ui/Settings';
@@ -40,6 +43,9 @@ export function App() {
   const [last, setLast] = useState<StrikeResult | null>(null);
   const [liveReading, setLive] = useState<LiveReading | null>(null);
   const [noise, setNoise] = useState<NoiseReport | null>(null);
+  const [dynLast, setDynLast] = useState<{ midi: number; got: Dynamic; wanted: Dynamic | null } | null>(null);
+  const readingsRef = useRef(readings);
+  readingsRef.current = readings;
   const [engineState, setEngineState] = useState<EngineState>('starting');
   const [currentMidi, setCurrentMidi] = useState(57); // A3
   const [lock, setLock] = useState(false);
@@ -67,11 +73,25 @@ export function App() {
         onStrike: (r) => {
           setLive(null);
           const { settings: s, lock: locked, currentMidi: cur } = live.current;
+          if (r.pickup?.confident) {
+            const wanted = nextDynamic(readingsRef.current.dynamics?.[r.midi]);
+            setDynLast({ midi: r.midi, got: dynamicOf(r.pickup.swing), wanted });
+          } else setDynLast(null);
           setLast(r);
           setReadings((prev) => {
             const next: Readings = { ...prev, cents: { ...prev.cents, [r.midi]: r.cents } };
             const h2 = r.harmonicsDb[1];
-            if (Number.isFinite(h2)) next.voicing = { ...prev.voicing, [r.midi]: h2 };
+            if (Number.isFinite(h2)) {
+              next.voicing = { ...prev.voicing, [r.midi]: h2 };
+              const st = r.pickup ? dynamicOf(r.pickup.swing) : undefined;
+              const { [r.midi]: _old, ...rest } = prev.strength ?? {};
+              next.strength = st ? { ...rest, [r.midi]: st } : rest;
+            }
+            if (r.pickup?.confident && Number.isFinite(h2)) {
+              const dyn = dynamicOf(r.pickup.swing);
+              const reading = { h2, h3: r.harmonicsDb[2], swing: r.pickup.swing, at: measuredSwing(r.pickup.swing, r.pickup.tau, r.durationS) };
+              next.dynamics = { ...prev.dynamics, [r.midi]: { ...prev.dynamics?.[r.midi], [dyn]: reading } };
+            }
             if (r.pickup?.confident) {
               const list = [...(prev.pickup?.[r.midi] ?? []), r.pickup.offset].slice(-PICKUP_STRIKES);
               next.pickup = { ...prev.pickup, [r.midi]: list };
@@ -191,10 +211,13 @@ export function App() {
             last={last}
             reference={readings.reference}
             pickupHistory={last ? readings.pickup[last.midi] : undefined}
+            target={settings.voicingTarget}
+            onTarget={(voicingTarget) => update({ voicingTarget })}
             onCapture={() => {
               if (!last || !Number.isFinite(last.harmonicsDb[1])) return;
               const offset = pickupStats(readings.pickup[last.midi])?.mean;
-              const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset } };
+              const strength = last.pickup ? dynamicOf(last.pickup.swing) : undefined;
+              const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset, strength } };
               setReadings(next);
               saveReadings(next);
             }}
@@ -203,11 +226,38 @@ export function App() {
               setReadings(next);
               saveReadings(next);
             }}
-          />
+          >
+            {(() => {
+              const midi = last?.midi ?? currentMidi;
+              const zone = settings.voicingTarget === 'reference' ? undefined : zoneById(settings.voicingTarget);
+              const targetOffset = zone ? zoneCentre(zone) : readings.reference?.offset ?? null;
+              const targetName = zone ? `the ${zone.name} zone` : readings.reference ? `the reference (${midiName(readings.reference.midi)})` : 'the target';
+              const fromLast = dynLast && dynLast.midi === midi ? dynLast : null;
+              return (
+                <Dynamics
+                  keyName={midiName(midi)}
+                  dynamics={readings.dynamics?.[midi]}
+                  lastDynamic={fromLast?.got ?? null}
+                  wanted={fromLast?.wanted ?? null}
+                  offset={pickupStats(readings.pickup[midi])?.mean ?? last?.pickup?.offset ?? null}
+                  targetOffset={targetOffset}
+                  targetName={targetName}
+                  onClear={() => {
+                    const { [midi]: _gone, ...rest } = readings.dynamics ?? {};
+                    const next = { ...readings, dynamics: rest };
+                    setReadings(next);
+                    saveReadings(next);
+                    setDynLast(null);
+                  }}
+                />
+              );
+            })()}
+          </Voice>
         )}
         {screen === 'map' && (
           <KeyMap
             readings={readings}
+            target={settings.voicingTarget}
             tolerance={settings.tolerance}
             measure={measure}
             selected={selected}
@@ -236,7 +286,7 @@ export function App() {
             inputLabel={inputLabel}
             onChange={update}
             onClearReadings={() => {
-              const next: Readings = { cents: {}, voicing: {}, pickup: {}, reference: null };
+              const next: Readings = { cents: {}, voicing: {}, strength: {}, dynamics: {}, pickup: {}, reference: null };
               setReadings(next);
               saveReadings(next);
             }}

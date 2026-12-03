@@ -1,16 +1,22 @@
+import type { ComponentChildren } from 'preact';
 import type { StrikeResult } from '../analysis/analyzer';
 import { midiName } from '../analysis/notes';
 import { num, signed } from '../format';
 import { Needle, Row, Section, Tick } from './parts';
 import { PickupCurve } from './PickupCurve';
 import { PICKUP_STRIKES, pickupStats } from '../store';
+import { barks, distanceToZone, dynamicOf, zoneById, zoneOf, ZONES, type Dynamic, type ZoneId } from '../analysis/zones';
 
 export interface VoiceProps {
   last: StrikeResult | null;
-  reference: { midi: number; h2: number; offset?: number } | null;
+  reference: { midi: number; h2: number; offset?: number; strength?: Dynamic } | null;
   /** Recent offset estimates for the last key, newest last. */
   pickupHistory?: number[];
+  target: 'reference' | ZoneId;
+  onTarget: (t: 'reference' | ZoneId) => void;
   onCapture: () => void;
+  /** Extra sections (Dynamics), drawn after the pickup curve. */
+  children?: ComponentChildren;
   onClearReference: () => void;
 }
 
@@ -26,13 +32,28 @@ export function Voice(p: VoiceProps) {
   const fit = p.last?.pickup ?? null;
   const stats = pickupStats(p.pickupHistory);
   const refOffset = ref?.offset;
-  let pickupHint = `Strike this key ${PICKUP_STRIKES} times, soft to hard. The estimate averages them. 1 w is one curve width, roughly the pickup's useful zone.`;
+  const strength = fit ? dynamicOf(fit.swing) : null;
+  const sameStrength = !ref?.strength || !strength || ref.strength === strength;
+  const targetZone = p.target === 'reference' ? null : zoneById(p.target) ?? null;
+  const zone = stats ? zoneOf(stats.mean) : null;
+  // Distance to the target: to the zone's nearest edge, or to the reference's offset.
+  const dist = stats
+    ? targetZone
+      ? distanceToZone(stats.mean, targetZone)
+      : refOffset !== undefined
+        ? stats.mean - refOffset
+        : null
+    : null;
+  const onTarget = dist !== null && Math.abs(dist) <= (targetZone ? 0 : 0.1);
+
+  let pickupHint = `Strike this key ${PICKUP_STRIKES} times, soft to hard. The estimate averages them; the offset does not depend on how hard you play.`;
   if (fit && !fit.confident) pickupHint = 'The decay did not fit the model well. Let the note ring, avoid touching the tine, and strike again.';
-  else if (stats && stats.n >= PICKUP_STRIKES) {
-    if (stats.mean < 0.3) pickupHint = 'Close to centre: strong 2nd harmonic, hollow and thin. Move the tine off centre for more fundamental.';
-    else if (stats.mean > 1.5) pickupHint = 'Far off centre: clean and quiet, little bark. Move the tine toward centre for more drive.';
-    else pickupHint = 'On the slope of the curve: the usual working zone. Match the other keys to your reference.';
-  }
+  else if (stats && dist !== null) {
+    const what = targetZone ? `the ${targetZone.name} zone` : 'the reference';
+    if (onTarget) pickupHint = `On target: ${what}. Next key.`;
+    else if (dist < 0) pickupHint = `${num(-dist, 2)} w too close to the centre for ${what}. Move the tine tip away from the pickup centre.`;
+    else pickupHint = `${num(dist, 2)} w too far from the centre for ${what}. Move the tine tip toward the pickup centre.`;
+  } else if (!targetZone && refOffset === undefined) pickupHint = 'Pick a target zone, or capture a reference key, to match against.';
 
   let hint = 'Strike a key you like and capture it as the reference. Then match the others to it by moving each tine sideways at the pickup.';
   if (ref && hasH2) {
@@ -80,6 +101,12 @@ export function Voice(p: VoiceProps) {
           zoneHalf={ref ? MATCH_DB : undefined}
           labels={['−20 dB · round', '+4 dB · hollow']}
         />
+        {strength && (
+          <p class="meta muted">
+            Played {strength}. Louder playing always reads more hollow here.
+            {ref && !sameStrength && <> <span class="comment">The reference was played {ref.strength}: play {ref.strength} to compare.</span></>}
+          </p>
+        )}
       </Section>
 
       <Section index="03" title="Strike">
@@ -89,27 +116,45 @@ export function Voice(p: VoiceProps) {
       </Section>
 
       <Section index="04" title="Pickup curve" aside={<span class="muted">estimate</span>}>
-        <PickupCurve fit={fit} offset={stats ? stats.mean : fit?.offset ?? null} />
-        <p class="meta muted">Tine drawn on one side: from the sound alone, left and right of centre are the same.</p>
-        <Row index="04.1" label="Offset from centre">
-          <span class="mono">{stats ? `${num(stats.mean, 2)} w` : '—'}</span>
+        <PickupCurve fit={fit} offset={stats ? stats.mean : fit?.offset ?? null} target={targetZone} refOffset={targetZone ? undefined : refOffset} />
+        <div class="zone-list">
+          {ZONES.map((z) => (
+            <>
+              <span class={`mono ${targetZone?.id === z.id ? 'on' : 'muted'}`}>{z.index}</span>
+              <span class={targetZone?.id === z.id || zone?.id === z.id ? 'on' : ''}>{z.name}</span>
+              <span class="muted">{z.sound}</span>
+            </>
+          ))}
+        </div>
+        <p class="meta muted">One side of the centre is drawn: from the sound alone, left and right are the same.</p>
+        <Row index="04.1" label="Target">
+          <select class="field" aria-label="Voicing target" value={p.target} onChange={(e) => p.onTarget((e.target as HTMLSelectElement).value as 'reference' | ZoneId)}>
+            <option value="reference">Reference key{ref ? ` (${midiName(ref.midi)})` : ''}</option>
+            {ZONES.map((z) => (
+              <option value={z.id}>{z.index} · {z.name}</option>
+            ))}
+          </select>
         </Row>
-        <Row index="04.2" label={`Spread, ${stats?.n ?? 0} of ${PICKUP_STRIKES} strikes`}>
+        <Row index="04.2" label="Offset from centre">
+          <span class="mono">{stats ? `${num(stats.mean, 2)} w · ${zone!.name}` : '—'}</span>
+        </Row>
+        <Row index="04.3" label="To target">
+          <span class="mono">{dist === null ? '—' : onTarget ? 'on target' : `${signed(dist, 2)} w`}</span>
+          {onTarget && <Tick label="On target" />}
+        </Row>
+        <Row index="04.4" label={`Spread, ${stats?.n ?? 0} of ${PICKUP_STRIKES} strikes`}>
           <span class="mono">{stats && stats.n > 1 ? `±${num(stats.spread / 2, 2)} w` : '—'}</span>
         </Row>
-        <Row index="04.3" label="Swing at strike → end">
-          <span class="mono">{fit ? `${num(fit.swing, 2)} → ${num(fit.swingEnd, 2)} w` : '—'}</span>
+        <Row index="04.5" label="Last strike">
+          <span class="mono">{fit ? `${strength} · swing ${num(fit.swing, 2)} w${barks(stats?.mean ?? fit.offset, fit.swing) ? ' · barked' : ''}` : '—'}</span>
         </Row>
-        <Row index="04.4" label="Fit error">
+        <Row index="04.6" label="Fit error">
           <span class="mono">{fit ? `${num(fit.errorDb, 1)} dB${fit.confident ? '' : ' · weak'}` : '—'}</span>
         </Row>
-        {refOffset !== undefined && stats && (
-          <Row index="04.5" label="Vs reference">
-            <span class="mono">{signed(stats.mean - refOffset, 2)} w</span>
-          </Row>
-        )}
         <p class="hint">{pickupHint}</p>
       </Section>
+
+      {p.children}
 
       <div class="pair">
         <button type="button" class="btn primary" disabled={!hasH2} onClick={p.onCapture}>Capture as reference</button>
