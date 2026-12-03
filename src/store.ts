@@ -2,6 +2,7 @@
 // sessions and history move to IndexedDB in a later milestone.
 import type { InputChannel } from './audio/engine';
 import { MARK_I_73 } from './analysis/notes';
+import type { Strength, ZoneId } from './analysis/zones';
 
 export interface Settings {
   a4: number;
@@ -11,6 +12,8 @@ export interface Settings {
   walk: boolean;
   keepAwake: boolean;
   instrumentName: string;
+  /** What the pickup offset is matched against: the reference key or a voicing zone. */
+  voicingTarget: 'reference' | ZoneId;
 }
 
 export interface Readings {
@@ -18,10 +21,12 @@ export interface Readings {
   cents: Record<number, number>;
   /** Latest H2 − H1 in dB per key. */
   voicing: Record<number, number>;
+  /** Strike strength behind each key's latest voicing reading. */
+  strength: Record<number, Strength>;
   /** Last few pickup-offset estimates per key, in curve widths (newest last). */
   pickup: Record<number, number[]>;
   /** Voicing reference captured by the player. */
-  reference: { midi: number; h2: number; offset?: number } | null;
+  reference: { midi: number; h2: number; offset?: number; strength?: Strength } | null;
 }
 
 /** How many strikes per key the pickup estimate averages. */
@@ -42,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   walk: false,
   keepAwake: true,
   instrumentName: 'My Mark I',
+  voicingTarget: 'reference',
 };
 
 export const KEY_RANGE = MARK_I_73;
@@ -68,5 +74,5 @@ function save(key: string, value: unknown): void {
 
 export const loadSettings = () => load<Settings>(SETTINGS_KEY, DEFAULT_SETTINGS);
 export const saveSettings = (s: Settings) => save(SETTINGS_KEY, s);
-export const loadReadings = () => load<Readings>(READINGS_KEY, { cents: {}, voicing: {}, pickup: {}, reference: null });
+export const loadReadings = () => load<Readings>(READINGS_KEY, { cents: {}, voicing: {}, strength: {}, pickup: {}, reference: null });
 export const saveReadings = (r: Readings) => save(READINGS_KEY, r);

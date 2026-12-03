@@ -1,12 +1,14 @@
 import { midiName } from '../analysis/notes';
 import { signed, statusOf, type Status } from '../format';
 import { KEY_RANGE, pickupStats, type Readings } from '../store';
+import { distanceToZone, zoneById, type ZoneId } from '../analysis/zones';
 import { Segmented } from './parts';
 
 export type MapMeasure = 'pitch' | 'voicing' | 'pickup';
 
 export interface KeyMapProps {
   readings: Readings;
+  target: 'reference' | ZoneId;
   tolerance: number;
   measure: MapMeasure;
   selected: number | null;
@@ -16,10 +18,12 @@ export interface KeyMapProps {
   onWalkFrom: (midi: number) => void;
 }
 
-function deviation(r: Readings, measure: MapMeasure, midi: number): number | undefined {
+function deviation(r: Readings, measure: MapMeasure, midi: number, target: 'reference' | ZoneId = 'reference'): number | undefined {
   if (measure === 'pitch') return r.cents[midi];
   if (measure === 'pickup') {
     const st = pickupStats(r.pickup?.[midi]);
+    const zone = target === 'reference' ? undefined : zoneById(target);
+    if (zone) return st === null ? undefined : distanceToZone(st.mean, zone);
     const ref = r.reference?.offset;
     return st === null || ref === undefined ? undefined : st.mean - ref;
   }
@@ -28,21 +32,21 @@ function deviation(r: Readings, measure: MapMeasure, midi: number): number | und
 }
 
 export function KeyMap(p: KeyMapProps) {
-  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : p.measure === 'pickup' ? [0.1, 0.25] : [1, 3];
+  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : p.measure === 'pickup' ? (p.target === 'reference' ? [0.1, 0.25] : [0.001, 0.15]) : [1, 3];
   const counts: Record<Status, number> = { good: 0, close: 0, out: 0, none: 0 };
   const rows: { label: string; keys: { midi: number; status: Status }[] }[] = [];
   for (let start = KEY_RANGE.lowest; start <= KEY_RANGE.highest; start += 12) {
     const keys = [];
     for (let m = start; m < start + 12 && m <= KEY_RANGE.highest; m++) {
-      const status = statusOf(deviation(p.readings, p.measure, m), limits[0], limits[1]);
+      const status = statusOf(deviation(p.readings, p.measure, m, p.target), limits[0], limits[1]);
       counts[status]++;
       keys.push({ midi: m, status });
     }
     rows.push({ label: midiName(start), keys });
   }
   const sel = p.selected;
-  const selDev = sel === null ? undefined : deviation(p.readings, p.measure, sel);
-  const unit = p.measure === 'pitch' ? 'cents' : p.measure === 'pickup' ? 'w vs reference' : 'dB vs reference';
+  const selDev = sel === null ? undefined : deviation(p.readings, p.measure, sel, p.target);
+  const unit = p.measure === 'pitch' ? 'cents' : p.measure === 'pickup' ? (p.target === 'reference' ? 'w vs reference' : `w from the ${zoneById(p.target)?.name} zone`) : 'dB vs reference';
 
   return (
     <div class="stack-16">
@@ -56,7 +60,14 @@ export function KeyMap(p: KeyMapProps) {
         {counts.good} in tolerance · {counts.close} close · {counts.out} need work · {counts.none} not measured
       </div>
       {p.measure === 'voicing' && !p.readings.reference && <p class="meta muted">Capture a reference on the Voice screen first.</p>}
-      {p.measure === 'pickup' && p.readings.reference?.offset === undefined && (
+      {p.measure === 'pickup' && p.target !== 'reference' && (
+        <p class="meta muted">Target: {zoneById(p.target)?.name} zone. Change it on the Voice screen.</p>
+      )}
+      {p.measure === 'voicing' && p.readings.reference?.strength && (() => {
+        const n = Object.entries(p.readings.strength ?? {}).filter(([, st]) => st !== p.readings.reference!.strength).length;
+        return n > 0 ? <p class="meta muted">{n} keys were struck at a different strength than the reference ({p.readings.reference!.strength}). Their voicing is not like for like.</p> : null;
+      })()}
+      {p.measure === 'pickup' && p.target === 'reference' && p.readings.reference?.offset === undefined && (
         <p class="meta muted">Strike the reference key a few times on the Voice screen, then capture it, so it carries a pickup estimate.</p>
       )}
       <div class="keymap">

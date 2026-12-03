@@ -5,6 +5,7 @@ import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/
 import { num } from './format';
 import { KEY_RANGE, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
 import { ListenBar } from './ui/ListenBar';
+import { strengthOf } from './analysis/zones';
 import { KeyMap, type MapMeasure } from './ui/KeyMap';
 import { Noise } from './ui/Noise';
 import { Settings } from './ui/Settings';
@@ -68,7 +69,12 @@ export function App() {
           setReadings((prev) => {
             const next: Readings = { ...prev, cents: { ...prev.cents, [r.midi]: r.cents } };
             const h2 = r.harmonicsDb[1];
-            if (Number.isFinite(h2)) next.voicing = { ...prev.voicing, [r.midi]: h2 };
+            if (Number.isFinite(h2)) {
+              next.voicing = { ...prev.voicing, [r.midi]: h2 };
+              const st = r.pickup ? strengthOf(r.pickup.swing) : undefined;
+              const { [r.midi]: _old, ...rest } = prev.strength ?? {};
+              next.strength = st ? { ...rest, [r.midi]: st } : rest;
+            }
             if (r.pickup?.confident) {
               const list = [...(prev.pickup?.[r.midi] ?? []), r.pickup.offset].slice(-PICKUP_STRIKES);
               next.pickup = { ...prev.pickup, [r.midi]: list };
@@ -188,10 +194,13 @@ export function App() {
             last={last}
             reference={readings.reference}
             pickupHistory={last ? readings.pickup[last.midi] : undefined}
+            target={settings.voicingTarget}
+            onTarget={(voicingTarget) => update({ voicingTarget })}
             onCapture={() => {
               if (!last || !Number.isFinite(last.harmonicsDb[1])) return;
               const offset = pickupStats(readings.pickup[last.midi])?.mean;
-              const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset } };
+              const strength = last.pickup ? strengthOf(last.pickup.swing) : undefined;
+              const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset, strength } };
               setReadings(next);
               saveReadings(next);
             }}
@@ -205,6 +214,7 @@ export function App() {
         {screen === 'map' && (
           <KeyMap
             readings={readings}
+            target={settings.voicingTarget}
             tolerance={settings.tolerance}
             measure={measure}
             selected={selected}
@@ -233,7 +243,7 @@ export function App() {
             inputLabel={inputLabel}
             onChange={update}
             onClearReadings={() => {
-              const next: Readings = { cents: {}, voicing: {}, pickup: {}, reference: null };
+              const next: Readings = { cents: {}, voicing: {}, strength: {}, pickup: {}, reference: null };
               setReadings(next);
               saveReadings(next);
             }}
