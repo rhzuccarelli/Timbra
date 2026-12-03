@@ -6,7 +6,8 @@ import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/
 import { num } from './format';
 import { KEY_RANGE, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
 import { ListenBar } from './ui/ListenBar';
-import { dynamicOf, zoneById, zoneCentre, type Dynamic } from './analysis/zones';
+import { zoneById, zoneCentre, type Dynamic } from './analysis/zones';
+import { dynamicEdges, dynamicOfLevel } from './analysis/levels';
 import { measuredSwing, nextDynamic } from './analysis/dynamics';
 import { Dynamics } from './ui/Dynamics';
 import { KeyMap, type MapMeasure } from './ui/KeyMap';
@@ -43,7 +44,11 @@ export function App() {
   const [last, setLast] = useState<StrikeResult | null>(null);
   const [liveReading, setLive] = useState<LiveReading | null>(null);
   const [noise, setNoise] = useState<NoiseReport | null>(null);
-  const [dynLast, setDynLast] = useState<{ midi: number; got: Dynamic; wanted: Dynamic | null } | null>(null);
+  const [dynLast, setDynLast] = useState<{ midi: number; got: Dynamic; wanted: Dynamic | null; peakDb: number } | null>(null);
+  /** Dynamics calibration in progress: waiting for the p strike, then the ff strike. */
+  const [calStep, setCalStep] = useState<null | { step: 'p' } | { step: 'ff'; p: number } | { step: 'error'; message: string }>(null);
+  const calRef = useRef(calStep);
+  calRef.current = calStep;
   const readingsRef = useRef(readings);
   readingsRef.current = readings;
   const [engineState, setEngineState] = useState<EngineState>('starting');
@@ -73,23 +78,43 @@ export function App() {
         onStrike: (r) => {
           setLive(null);
           const { settings: s, lock: locked, currentMidi: cur } = live.current;
-          if (r.pickup?.confident) {
-            const wanted = nextDynamic(readingsRef.current.dynamics?.[r.midi]);
-            setDynLast({ midi: r.midi, got: dynamicOf(r.pickup.swing), wanted });
-          } else setDynLast(null);
           setLast(r);
+          // Dynamics calibration: these strikes set the player's p and ff, nothing else.
+          const cal = calRef.current;
+          if (cal?.step === 'p') {
+            setCalStep({ step: 'ff', p: r.peakDb });
+            return;
+          }
+          if (cal?.step === 'ff') {
+            if (r.peakDb < cal.p + 6) setCalStep({ step: 'error', message: `That ff (${r.peakDb.toFixed(0)} dBFS) was barely louder than the p (${cal.p.toFixed(0)} dBFS). Try again, with a softer p and a harder ff.` });
+            else {
+              const dynamicCal = { p: cal.p, ff: r.peakDb };
+              setSettings((prev) => {
+                const next = { ...prev, dynamicCal };
+                saveSettings(next);
+                return next;
+              });
+              setCalStep(null);
+            }
+            return;
+          }
+          const edges = dynamicEdges(s.dynamicCal, readingsRef.current.recentPeaks ?? []);
+          const dyn = dynamicOfLevel(r.peakDb, edges);
+          setDynLast({ midi: r.midi, got: dyn, wanted: nextDynamic(readingsRef.current.dynamics?.[r.midi]), peakDb: r.peakDb });
           setReadings((prev) => {
-            const next: Readings = { ...prev, cents: { ...prev.cents, [r.midi]: r.cents } };
+            const next: Readings = { ...prev, cents: { ...prev.cents, [r.midi]: r.cents }, recentPeaks: [...(prev.recentPeaks ?? []), r.peakDb].slice(-60) };
             const h2 = r.harmonicsDb[1];
             if (Number.isFinite(h2)) {
               next.voicing = { ...prev.voicing, [r.midi]: h2 };
-              const st = r.pickup ? dynamicOf(r.pickup.swing) : undefined;
-              const { [r.midi]: _old, ...rest } = prev.strength ?? {};
-              next.strength = st ? { ...rest, [r.midi]: st } : rest;
-            }
-            if (r.pickup?.confident && Number.isFinite(h2)) {
-              const dyn = dynamicOf(r.pickup.swing);
-              const reading = { h2, h3: r.harmonicsDb[2], swing: r.pickup.swing, at: measuredSwing(r.pickup.swing, r.pickup.tau, r.durationS) };
+              next.strength = { ...prev.strength, [r.midi]: dyn };
+              // Every strike is filed under its dynamic. The swing (for the chart) only when the pickup fit is good.
+              const fit = r.pickup?.confident ? r.pickup : null;
+              const reading = {
+                h2,
+                h3: r.harmonicsDb[2],
+                peakDb: r.peakDb,
+                ...(fit ? { swing: fit.swing, at: measuredSwing(fit.swing, fit.tau, r.durationS) } : {}),
+              };
               next.dynamics = { ...prev.dynamics, [r.midi]: { ...prev.dynamics?.[r.midi], [dyn]: reading } };
             }
             if (r.pickup?.confident) {
@@ -209,6 +234,7 @@ export function App() {
         {screen === 'voice' && (
           <Voice
             last={last}
+            lastDynamic={last ? dynamicOfLevel(last.peakDb, dynamicEdges(settings.dynamicCal, readings.recentPeaks ?? [])) : null}
             reference={readings.reference}
             pickupHistory={last ? readings.pickup[last.midi] : undefined}
             target={settings.voicingTarget}
@@ -216,7 +242,7 @@ export function App() {
             onCapture={() => {
               if (!last || !Number.isFinite(last.harmonicsDb[1])) return;
               const offset = pickupStats(readings.pickup[last.midi])?.mean;
-              const strength = last.pickup ? dynamicOf(last.pickup.swing) : undefined;
+              const strength = dynamicOfLevel(last.peakDb, dynamicEdges(settings.dynamicCal, readings.recentPeaks ?? []));
               const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset, strength } };
               setReadings(next);
               saveReadings(next);
@@ -242,6 +268,13 @@ export function App() {
                   offset={pickupStats(readings.pickup[midi])?.mean ?? last?.pickup?.offset ?? null}
                   targetOffset={targetOffset}
                   targetName={targetName}
+                  edges={dynamicEdges(settings.dynamicCal, readings.recentPeaks ?? [])}
+                  recentPeaks={readings.recentPeaks ?? []}
+                  lastPeak={fromLast?.peakDb ?? null}
+                  calStep={calStep}
+                  onCalibrate={() => setCalStep({ step: 'p' })}
+                  onCancelCalibration={() => setCalStep(null)}
+                  onResetCalibration={() => update({ dynamicCal: null })}
                   onClear={() => {
                     const { [midi]: _gone, ...rest } = readings.dynamics ?? {};
                     const next = { ...readings, dynamics: rest };
@@ -286,7 +319,7 @@ export function App() {
             inputLabel={inputLabel}
             onChange={update}
             onClearReadings={() => {
-              const next: Readings = { cents: {}, voicing: {}, strength: {}, dynamics: {}, pickup: {}, reference: null };
+              const next: Readings = { cents: {}, voicing: {}, strength: {}, dynamics: {}, recentPeaks: [], pickup: {}, reference: null };
               setReadings(next);
               saveReadings(next);
             }}

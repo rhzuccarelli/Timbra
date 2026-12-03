@@ -242,3 +242,6 @@ p { margin: 0; }
 .kb-chart { width: 100%; height: auto; display: block; color: var(--ink); }
 .kb-chart .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
 .kb-chart .dyn-grid { stroke: var(--hairline); }
+.dyn-band-f { fill: rgba(17, 17, 17, 0.08); }
+.dyn-band-ff { fill: rgba(17, 17, 17, 0.18); }
+.dyn-band-label { font-family: 'Schibsted Grotesk', serif; font-style: italic; font-weight: 700; font-size: 12px; fill: var(--ink); }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { modelHarmonics } from '../src/analysis/pickup';
-import { barks, distanceToZone, dynamicOf, zoneById, zoneOf, ZONES } from '../src/analysis/zones';
+import { barks, distanceToZone, zoneById, zoneOf, ZONES } from '../src/analysis/zones';
 
 describe('voicing zones', () => {
   it('cover 0 to 2,5 curve widths without gaps', () => {
@@ -29,10 +29,7 @@ describe('voicing zones', () => {
     expect(distanceToZone(0.4, round)).toBeCloseTo(-0.1);
     expect(distanceToZone(1.0, round)).toBeCloseTo(0.15);
   });
-  it('classifies the dynamic and bark', () => {
-    expect(dynamicOf(0.3)).toBe('p');
-    expect(dynamicOf(0.8)).toBe('f');
-    expect(dynamicOf(1.5)).toBe('ff');
+  it('classifies bark', () => {
     expect(barks(0.4, 0.6)).toBe(true);
     expect(barks(1.0, 0.6)).toBe(false);
   });

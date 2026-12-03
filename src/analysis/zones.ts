@@ -45,13 +45,7 @@ export function distanceToZone(offset: number, zone: Zone): number {
 /** Playing dynamic: piano, forte, fortissimo. */
 export type Dynamic = 'p' | 'f' | 'ff';
 export const DYNAMICS: Dynamic[] = ['p', 'f', 'ff'];
-/** Swing (curve widths) where f and ff begin. Approximate; the tine's swing grows with hammer speed. */
-export const DYNAMIC_EDGES = { f: 0.5, ff: 1.2 };
-
-/** Dynamic of a strike from the fitted swing (curve widths). */
-export function dynamicOf(swing: number): Dynamic {
-  return swing < DYNAMIC_EDGES.f ? 'p' : swing < DYNAMIC_EDGES.ff ? 'f' : 'ff';
-}
+// The dynamic of a strike comes from its level: see levels.ts.
 
 /** Offset in the middle of a zone, used as the target position. */
 export function zoneCentre(zone: Zone): number {

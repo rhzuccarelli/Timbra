@@ -5,10 +5,12 @@ import { num, signed } from '../format';
 import { Needle, Row, Section, Tick } from './parts';
 import { PickupCurve } from './PickupCurve';
 import { PICKUP_STRIKES, pickupStats } from '../store';
-import { barks, distanceToZone, dynamicOf, zoneById, zoneOf, ZONES, type Dynamic, type ZoneId } from '../analysis/zones';
+import { barks, distanceToZone, zoneById, zoneOf, ZONES, type Dynamic, type ZoneId } from '../analysis/zones';
 
 export interface VoiceProps {
   last: StrikeResult | null;
+  /** Dynamic of the last strike, from its level. */
+  lastDynamic: Dynamic | null;
   reference: { midi: number; h2: number; offset?: number; strength?: Dynamic } | null;
   /** Recent offset estimates for the last key, newest last. */
   pickupHistory?: number[];
@@ -32,7 +34,7 @@ export function Voice(p: VoiceProps) {
   const fit = p.last?.pickup ?? null;
   const stats = pickupStats(p.pickupHistory);
   const refOffset = ref?.offset;
-  const strength = fit ? dynamicOf(fit.swing) : null;
+  const strength = p.lastDynamic;
   const sameStrength = !ref?.strength || !strength || ref.strength === strength;
   const targetZone = p.target === 'reference' ? null : zoneById(p.target) ?? null;
   const zone = stats ? zoneOf(stats.mean) : null;
