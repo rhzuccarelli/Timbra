@@ -222,3 +222,8 @@ p { margin: 0; }
 /* Pickup curve (Voice 04) */
 .pickup-curve { width: 100%; height: auto; display: block; color: var(--ink); }
 .pickup-curve .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
+.pickup-curve .pk-target { fill: rgba(17, 17, 17, 0.09); }
+.pickup-curve .pk-zone-edge { stroke: var(--hairline); }
+.pickup-curve .pk-on { fill: var(--ink); font-weight: 700; }
+.zone-list { display: grid; grid-template-columns: 16px 64px 1fr; gap: 2px 8px; font-size: 12px; line-height: 16px; }
+.zone-list .on { font-weight: 700; }
