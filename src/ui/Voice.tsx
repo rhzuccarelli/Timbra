@@ -1,19 +1,22 @@
+import type { ComponentChildren } from 'preact';
 import type { StrikeResult } from '../analysis/analyzer';
 import { midiName } from '../analysis/notes';
 import { num, signed } from '../format';
 import { Needle, Row, Section, Tick } from './parts';
 import { PickupCurve } from './PickupCurve';
 import { PICKUP_STRIKES, pickupStats } from '../store';
-import { barks, distanceToZone, strengthOf, zoneById, zoneOf, ZONES, type Strength, type ZoneId } from '../analysis/zones';
+import { barks, distanceToZone, dynamicOf, zoneById, zoneOf, ZONES, type Dynamic, type ZoneId } from '../analysis/zones';
 
 export interface VoiceProps {
   last: StrikeResult | null;
-  reference: { midi: number; h2: number; offset?: number; strength?: Strength } | null;
+  reference: { midi: number; h2: number; offset?: number; strength?: Dynamic } | null;
   /** Recent offset estimates for the last key, newest last. */
   pickupHistory?: number[];
   target: 'reference' | ZoneId;
   onTarget: (t: 'reference' | ZoneId) => void;
   onCapture: () => void;
+  /** Extra sections (Dynamics), drawn after the pickup curve. */
+  children?: ComponentChildren;
   onClearReference: () => void;
 }
 
@@ -29,7 +32,7 @@ export function Voice(p: VoiceProps) {
   const fit = p.last?.pickup ?? null;
   const stats = pickupStats(p.pickupHistory);
   const refOffset = ref?.offset;
-  const strength = fit ? strengthOf(fit.swing) : null;
+  const strength = fit ? dynamicOf(fit.swing) : null;
   const sameStrength = !ref?.strength || !strength || ref.strength === strength;
   const targetZone = p.target === 'reference' ? null : zoneById(p.target) ?? null;
   const zone = stats ? zoneOf(stats.mean) : null;
@@ -100,8 +103,8 @@ export function Voice(p: VoiceProps) {
         />
         {strength && (
           <p class="meta muted">
-            Struck {strength}. Harder strikes always read more hollow here.
-            {ref && !sameStrength && <> <span class="comment">The reference was struck {ref.strength}: strike {ref.strength} to compare.</span></>}
+            Played {strength}. Louder playing always reads more hollow here.
+            {ref && !sameStrength && <> <span class="comment">The reference was played {ref.strength}: play {ref.strength} to compare.</span></>}
           </p>
         )}
       </Section>
@@ -150,6 +153,8 @@ export function Voice(p: VoiceProps) {
         </Row>
         <p class="hint">{pickupHint}</p>
       </Section>
+
+      {p.children}
 
       <div class="pair">
         <button type="button" class="btn primary" disabled={!hasH2} onClick={p.onCapture}>Capture as reference</button>

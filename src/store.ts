@@ -2,7 +2,8 @@
 // sessions and history move to IndexedDB in a later milestone.
 import type { InputChannel } from './audio/engine';
 import { MARK_I_73 } from './analysis/notes';
-import type { Strength, ZoneId } from './analysis/zones';
+import type { Dynamic, ZoneId } from './analysis/zones';
+import type { DynReading } from './analysis/dynamics';
 
 export interface Settings {
   a4: number;
@@ -21,12 +22,14 @@ export interface Readings {
   cents: Record<number, number>;
   /** Latest H2 − H1 in dB per key. */
   voicing: Record<number, number>;
-  /** Strike strength behind each key's latest voicing reading. */
-  strength: Record<number, Strength>;
+  /** Latest strike per key at each dynamic (p, f, ff). */
+  dynamics: Record<number, Partial<Record<Dynamic, DynReading>>>;
+  /** Dynamic behind each key's latest voicing reading. */
+  strength: Record<number, Dynamic>;
   /** Last few pickup-offset estimates per key, in curve widths (newest last). */
   pickup: Record<number, number[]>;
   /** Voicing reference captured by the player. */
-  reference: { midi: number; h2: number; offset?: number; strength?: Strength } | null;
+  reference: { midi: number; h2: number; offset?: number; strength?: Dynamic } | null;
 }
 
 /** How many strikes per key the pickup estimate averages. */
@@ -74,5 +77,5 @@ function save(key: string, value: unknown): void {
 
 export const loadSettings = () => load<Settings>(SETTINGS_KEY, DEFAULT_SETTINGS);
 export const saveSettings = (s: Settings) => save(SETTINGS_KEY, s);
-export const loadReadings = () => load<Readings>(READINGS_KEY, { cents: {}, voicing: {}, strength: {}, pickup: {}, reference: null });
+export const loadReadings = () => load<Readings>(READINGS_KEY, { cents: {}, voicing: {}, strength: {}, dynamics: {}, pickup: {}, reference: null });
 export const saveReadings = (r: Readings) => save(READINGS_KEY, r);
