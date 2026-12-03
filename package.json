@@ -1,0 +1,24 @@
+{
+  "name": "timbra",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Tuner and voicing assistant for the Fender Rhodes. Runs in the browser on iPhone, iPad and Mac.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.12"
+  }
+}
