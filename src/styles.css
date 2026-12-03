@@ -237,6 +237,8 @@ p { margin: 0; }
 .dyn-chart { width: 100%; height: auto; display: block; color: var(--ink); }
 .dyn-chart .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
 .dyn-chart .pk-zone-edge, .dyn-chart .dyn-grid { stroke: var(--hairline); }
+
+/* Charts in the Noise screen */
 .kb-chart { width: 100%; height: auto; display: block; color: var(--ink); }
 .kb-chart .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
 .kb-chart .dyn-grid { stroke: var(--hairline); }

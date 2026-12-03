@@ -1,4 +1,5 @@
 import type { AnalyzerOptions, LevelEvent, LiveReading, StrikeResult } from '../analysis/analyzer';
+import type { NoiseReport } from '../analysis/noise';
 import type { ToWorker } from '../analysis/worker';
 
 export type InputChannel = 'mix' | 0 | 1;
@@ -14,6 +15,7 @@ export interface EngineCallbacks {
   onLevel(level: LevelEvent): void;
   onStrike(result: StrikeResult): void;
   onLive?(reading: LiveReading): void;
+  onNoise?(report: NoiseReport): void;
   onState?(state: EngineState): void;
 }
 
@@ -105,6 +107,7 @@ export class AudioEngine {
     worker.onmessage = (e: MessageEvent) => {
       if (e.data.type === 'level') this.callbacks.onLevel(e.data.level);
       else if (e.data.type === 'live') this.callbacks.onLive?.(e.data.reading);
+      else if (e.data.type === 'noise') this.callbacks.onNoise?.(e.data.report);
       else if (e.data.type === 'strike') this.callbacks.onStrike(e.data.result);
     };
     this.post({ type: 'init', sampleRate: ctx.sampleRate, options });

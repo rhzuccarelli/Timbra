@@ -24,6 +24,7 @@ scope.onmessage = (e) => {
     const events = analyzer.push(msg.data);
     const live = events.live[events.live.length - 1];
     if (live) scope.postMessage({ type: 'live', reading: live });
+    for (const n of events.noise) scope.postMessage({ type: 'noise', report: n });
     for (const s of events.strikes) scope.postMessage({ type: 'strike', result: s });
     // About 23 level updates per second (blocks of 1024 at 48 kHz, every other one).
     // Report the loudest hop so short peaks still show on the meter.
