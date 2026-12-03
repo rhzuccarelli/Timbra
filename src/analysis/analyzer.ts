@@ -1,4 +1,5 @@
 import { cents, freqToMidi, midiName, midiToFreq } from './notes';
+import { fitPickup, harmonicFrames, type PickupFit } from './pickup';
 import { mpm, refineF0, type Samples } from './pitch';
 
 export interface AnalyzerOptions {
@@ -26,6 +27,8 @@ export interface StrikeResult {
   peakDb: number;
   noiseFloorDb: number;
   durationS: number;
+  /** Estimated position of the tine on the pickup curve. Null when the strike was too short or too quiet. */
+  pickup: PickupFit | null;
 }
 
 export interface LevelEvent {
@@ -206,5 +209,6 @@ export function analyzeStrike(
     peakDb: peakDb(samples.subarray(onset)),
     noiseFloorDb,
     durationS: (samples.length - onset) / sr,
+    pickup: fitPickup(harmonicFrames(samples, onset, sr, refined.f0)),
   };
 }
