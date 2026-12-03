@@ -42,11 +42,20 @@ export function distanceToZone(offset: number, zone: Zone): number {
   return 0;
 }
 
-export type Strength = 'soft' | 'medium' | 'hard';
+/** Playing dynamic: piano, forte, fortissimo. */
+export type Dynamic = 'p' | 'f' | 'ff';
+export const DYNAMICS: Dynamic[] = ['p', 'f', 'ff'];
+/** Swing (curve widths) where f and ff begin. Approximate; the tine's swing grows with hammer speed. */
+export const DYNAMIC_EDGES = { f: 0.5, ff: 1.2 };
 
-/** Strike strength from the fitted swing (curve widths). Approximate. */
-export function strengthOf(swing: number): Strength {
-  return swing < 0.5 ? 'soft' : swing < 1.2 ? 'medium' : 'hard';
+/** Dynamic of a strike from the fitted swing (curve widths). */
+export function dynamicOf(swing: number): Dynamic {
+  return swing < DYNAMIC_EDGES.f ? 'p' : swing < DYNAMIC_EDGES.ff ? 'f' : 'ff';
+}
+
+/** Offset in the middle of a zone, used as the target position. */
+export function zoneCentre(zone: Zone): number {
+  return (zone.from + zone.to) / 2;
 }
 
 /** The tine crosses the pickup centre (the source of bark) when its swing exceeds its offset. */
