@@ -1,6 +1,7 @@
 import { cents, freqToMidi, midiName, midiToFreq } from './notes';
 import { fitPickup, harmonicFrames, type PickupFit } from './pickup';
 import { mpm, refineF0, type Samples } from './pitch';
+import { NoiseMeter, type NoiseReport } from './noise';
 
 export interface AnalyzerOptions {
   a4: number;
@@ -51,6 +52,7 @@ export interface AnalyzerEvents {
   levels: LevelEvent[];
   strikes: StrikeResult[];
   live: LiveReading[];
+  noise: NoiseReport[];
 }
 
 const HOP = 512;
@@ -61,6 +63,8 @@ const MIN_CAPTURE_S = 0.35;
 const ONSET_OVER_FLOOR_DB = 20;
 const ONSET_JUMP_DB = 6;
 const END_OVER_FLOOR_DB = 8;
+/** Below this a block is digital silence, not noise. */
+const SILENCE_DB = -120;
 /** First live reading this long after the strike (settle time plus a short window). */
 const LIVE_FIRST_S = SETTLE_S + 0.09;
 /** Then one live reading every this many hops (about 60 ms at 48 kHz). */
@@ -94,7 +98,11 @@ export class Analyzer {
   private captureHops = 0;
   private capturing = false;
 
-  constructor(private readonly sampleRate: number, private options: AnalyzerOptions) {}
+  private noise: NoiseMeter;
+
+  constructor(private readonly sampleRate: number, private options: AnalyzerOptions) {
+    this.noise = new NoiseMeter(sampleRate);
+  }
 
   setOptions(options: Partial<AnalyzerOptions>): void {
     this.options = { ...this.options, ...options };
@@ -105,7 +113,7 @@ export class Analyzer {
   }
 
   push(block: Samples): AnalyzerEvents {
-    const events: AnalyzerEvents = { levels: [], strikes: [], live: [] };
+    const events: AnalyzerEvents = { levels: [], strikes: [], live: [], noise: [] };
     let i = 0;
     while (i < block.length) {
       const take = Math.min(HOP - this.hopFill, block.length - i);
@@ -122,7 +130,10 @@ export class Analyzer {
 
   private processHop(h: Float32Array, events: AnalyzerEvents): void {
     const db = rmsDb(h);
-    if (Number.isNaN(this.floorDb)) this.floorDb = db;
+    // Exact digital silence (an input still starting up, a muted device) is
+    // not the noise floor: leave the floor where it is.
+    const silent = db < SILENCE_DB;
+    if (Number.isNaN(this.floorDb) && !silent) this.floorDb = db;
     const sr = this.sampleRate;
     const onset = db > this.floorDb + ONSET_OVER_FLOOR_DB && db > this.prevDb + ONSET_JUMP_DB;
 
@@ -145,10 +156,13 @@ export class Analyzer {
         this.captureHops = 1;
       } else {
         // Follow the noise floor: quickly down, slowly up (about 2 dB per second).
-        this.floorDb = db < this.floorDb ? 0.7 * this.floorDb + 0.3 * db : this.floorDb + (0.02 * HOP) / 512;
+        if (!silent && !Number.isNaN(this.floorDb)) this.floorDb = db < this.floorDb ? 0.7 * this.floorDb + 0.3 * db : this.floorDb + (0.02 * HOP) / 512;
       }
     }
     events.levels.push({ db, floorDb: this.floorDb, capturing: this.capturing });
+    // Noise is measured only while nothing rings: no capture, and near the floor.
+    const report = this.noise.push(h, !silent && !this.capturing && !onset && db < this.floorDb + 6);
+    if (report) events.noise.push(report);
     this.prevDb = db;
     this.lastHop = h;
   }

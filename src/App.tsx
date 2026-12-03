@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LevelEvent, LiveReading, StrikeResult } from './analysis/analyzer';
+import type { NoiseReport } from './analysis/noise';
 import { midiName } from './analysis/notes';
 import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/engine';
 import { num } from './format';
@@ -38,6 +39,7 @@ export function App() {
   const [level, setLevel] = useState<LevelEvent | null>(null);
   const [last, setLast] = useState<StrikeResult | null>(null);
   const [liveReading, setLive] = useState<LiveReading | null>(null);
+  const [noise, setNoise] = useState<NoiseReport | null>(null);
   const [engineState, setEngineState] = useState<EngineState>('starting');
   const [currentMidi, setCurrentMidi] = useState(57); // A3
   const [lock, setLock] = useState(false);
@@ -60,6 +62,7 @@ export function App() {
           if (!l.capturing) setLive(null);
         },
         onLive: setLive,
+        onNoise: setNoise,
         onState: setEngineState,
         onStrike: (r) => {
           setLive(null);
@@ -225,7 +228,7 @@ export function App() {
             }}
           />
         )}
-        {screen === 'noise' && <Noise level={level} last={last} />}
+        {screen === 'noise' && <Noise level={level} last={last} noise={noise} />}
         {screen === 'settings' && (
           <Settings
             settings={settings}

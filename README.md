@@ -11,7 +11,7 @@ Version 0.1 is the first milestone: the audio prototype with the tuning screen.
 | 01 Tune | Detects each key strike, ignores the sharp attack, and reads the settled pitch in cents. Needle, strobe and a pitch trace of the whole strike. Guided walk moves to the next key once a key is in tolerance (±1, ±3 or ±5 cents). Key lock keeps the reading on one key. |
 | 02 Voice | Harmonics H1 to H8 of the last strike and the voicing value (H2 − H1 in dB). Capture a key as the reference and match the others to it. **Pickup curve (estimate)**: where the tine rests on the pickup's magnetic curve, and how far it swings, worked out from how the harmonics change as the note decays. Averages the last 3 strikes of each key. |
 | 03 Map | All 73 keys of the Mark I, by octave: in tolerance, close, needs work, not measured. Pitch, voicing, or pickup offset against the reference key (±0,1 and ±0,25 curve widths). Tap a key to tune it or start a guided walk there. |
-| 04 Noise | Noise floor and signal to noise. Hum detection comes in milestone 4. |
+| 04 Noise | Noise floor, and signal to noise with a plain verdict (good from 60 dB, OK from 40 dB, below that too noisy) and what to do about it. Mains hum: 50 or 60 Hz and up to 8 harmonics, ground hum or buzz, with likely causes. A noise spectrum of the quiet between strikes, with hum lines and other steady tones (whine) marked. |
 | Settings | Input device, channel (mix, left or right, for stereo interfaces like the TP-7), A4, keep the screen awake. |
 
 Turn the phone sideways on the Tune screen for large type at the bench.
