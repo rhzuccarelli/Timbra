@@ -1,0 +1,93 @@
+import { midiName } from '../analysis/notes';
+import { signed, statusOf, type Status } from '../format';
+import { KEY_RANGE, type Readings } from '../store';
+import { Segmented } from './parts';
+
+export type MapMeasure = 'pitch' | 'voicing';
+
+export interface KeyMapProps {
+  readings: Readings;
+  tolerance: number;
+  measure: MapMeasure;
+  selected: number | null;
+  onMeasure: (m: MapMeasure) => void;
+  onSelect: (midi: number) => void;
+  onTune: (midi: number) => void;
+  onWalkFrom: (midi: number) => void;
+}
+
+function deviation(r: Readings, measure: MapMeasure, midi: number): number | undefined {
+  if (measure === 'pitch') return r.cents[midi];
+  const v = r.voicing[midi];
+  return v === undefined || !r.reference ? undefined : v - r.reference.h2;
+}
+
+export function KeyMap(p: KeyMapProps) {
+  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : [1, 3];
+  const counts: Record<Status, number> = { good: 0, close: 0, out: 0, none: 0 };
+  const rows: { label: string; keys: { midi: number; status: Status }[] }[] = [];
+  for (let start = KEY_RANGE.lowest; start <= KEY_RANGE.highest; start += 12) {
+    const keys = [];
+    for (let m = start; m < start + 12 && m <= KEY_RANGE.highest; m++) {
+      const status = statusOf(deviation(p.readings, p.measure, m), limits[0], limits[1]);
+      counts[status]++;
+      keys.push({ midi: m, status });
+    }
+    rows.push({ label: midiName(start), keys });
+  }
+  const sel = p.selected;
+  const selDev = sel === null ? undefined : deviation(p.readings, p.measure, sel);
+  const unit = p.measure === 'pitch' ? 'cents' : 'dB vs reference';
+
+  return (
+    <div class="stack-16">
+      <Segmented
+        label="Measure"
+        value={p.measure}
+        options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }]}
+        onChange={p.onMeasure}
+      />
+      <div class="meta mono">
+        {counts.good} in tolerance · {counts.close} close · {counts.out} need work · {counts.none} not measured
+      </div>
+      {p.measure === 'voicing' && !p.readings.reference && <p class="meta muted">Capture a reference on the Voice screen first.</p>}
+      <div class="keymap">
+        {rows.map((r) => (
+          <div class="keymap-row">
+            <span class="meta mono muted keymap-label">{r.label}</span>
+            <div class="keymap-keys">
+              {r.keys.map((k) => (
+                <button
+                  type="button"
+                  class={`key ${k.status} ${sel === k.midi ? 'selected' : ''}`}
+                  aria-label={`${midiName(k.midi)}, ${k.status === 'none' ? 'not measured' : k.status}`}
+                  onClick={() => p.onSelect(k.midi)}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div class="legend meta muted">
+        <span><i class="key good" />In tolerance</span>
+        <span><i class="key close" />Close</span>
+        <span><i class="key out" />Needs work</span>
+        <span><i class="key none" />Not measured</span>
+      </div>
+      {sel !== null ? (
+        <div class="section stack-12">
+          <div class="split end">
+            <span class="title">{midiName(sel)}</span>
+            <span class="mono">{selDev === undefined ? 'Not measured' : `${signed(selDev, 1)} ${unit}`}</span>
+          </div>
+          <div class="pair">
+            <button type="button" class="btn primary" onClick={() => p.onTune(sel)}>Tune this key</button>
+            <button type="button" class="btn" onClick={() => p.onWalkFrom(sel)}>Guided walk from here</button>
+          </div>
+        </div>
+      ) : (
+        <p class="muted">Tap a key for its reading. One row per octave, E1 to E7.</p>
+      )}
+    </div>
+  );
+}

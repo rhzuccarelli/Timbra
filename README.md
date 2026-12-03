@@ -1,1 +1,55 @@
 # Timbra
+
+Tuner and voicing assistant for the Fender Rhodes. A web app for iPhone, iPad and Mac, installable from the browser and usable offline.
+
+Version 0.1 is the first milestone: the audio prototype with the tuning screen.
+
+## What works
+
+| Screen | What it does |
+| --- | --- |
+| 01 Tune | Detects each key strike, ignores the sharp attack, and reads the settled pitch in cents. Needle, strobe and a pitch trace of the whole strike. Guided walk moves to the next key once a key is in tolerance (±1, ±3 or ±5 cents). Key lock keeps the reading on one key. |
+| 02 Voice | Harmonics H1 to H8 of the last strike and the voicing value (H2 − H1 in dB). Capture a key as the reference and match the others to it. |
+| 03 Map | All 73 keys of the Mark I, by octave: in tolerance, close, needs work, not measured. Pitch or voicing. Tap a key to tune it or start a guided walk there. |
+| 04 Noise | Noise floor and signal to noise. Hum detection comes in milestone 4. |
+| Settings | Input device, channel (mix, left or right, for stereo interfaces like the TP-7), A4, keep the screen awake. |
+
+Turn the phone sideways on the Tune screen for large type at the bench.
+
+## Using it
+
+1. Connect the Rhodes output to the audio interface (for example the TP-7 over USB-C), and the interface to the iPhone, iPad or Mac.
+2. Open the app over https, tap **Start listening** and allow audio access.
+3. In Settings, pick the interface and the channel the Rhodes is on.
+4. Strike a key at medium strength and let it ring for about half a second.
+
+Install on iPhone or iPad: Safari, Share, Add to Home Screen.
+
+## Development
+
+```sh
+npm install
+npm run dev      # local server; open the printed address
+npm test         # analysis tests on synthetic Rhodes strikes
+npm run build    # production build in dist/
+```
+
+Audio input needs a secure page: `localhost` works, and so does the https GitHub Pages site. To try it on a phone during development, use the GitHub Pages build or an https tunnel.
+
+### How the audio works
+
+`public/capture-worklet.js` (AudioWorklet) collects input blocks, `src/analysis/worker.ts` (Web Worker) runs the analysis, and the screens only receive results.
+
+- **Strike detection** (`src/analysis/analyzer.ts`): level rises 20 dB over the running noise floor.
+- **Pitch**: the McLeod method finds the key; a long, zero-padded FFT over the settled part of the note (from 150 ms to about 1.35 s) refines the frequency from the first four harmonics.
+- **Accuracy on synthetic strikes**: within ±0.2 cents from A2 up, ±0.5 cents on the lowest octave (see `tests/analyzer.test.ts`).
+
+Browser voice processing (echo cancellation, noise suppression, automatic gain) is switched off; the Tune screen warns if a browser keeps it on.
+
+## Deployment
+
+Every push to `main` builds and publishes to GitHub Pages through `.github/workflows/deploy.yml`. It needs Pages turned on once: repository Settings, Pages, Source: **GitHub Actions**.
+
+## Credits
+
+OCR B font: MIT licence, see `public/fonts/OCR-B-LICENSE.txt`. Schibsted Grotesk: Google Fonts, SIL Open Font License.
