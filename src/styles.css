@@ -202,3 +202,7 @@ p { margin: 0; }
   .cents { font-size: 96px; line-height: 96px; }
   .tab { min-height: 44px; flex-direction: row; gap: 8px; }
 }
+
+/* Pickup curve (Voice 04) */
+.pickup-curve { width: 100%; height: auto; display: block; color: var(--ink); }
+.pickup-curve .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }

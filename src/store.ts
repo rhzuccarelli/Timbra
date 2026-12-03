@@ -18,8 +18,20 @@ export interface Readings {
   cents: Record<number, number>;
   /** Latest H2 − H1 in dB per key. */
   voicing: Record<number, number>;
+  /** Last few pickup-offset estimates per key, in curve widths (newest last). */
+  pickup: Record<number, number[]>;
   /** Voicing reference captured by the player. */
-  reference: { midi: number; h2: number } | null;
+  reference: { midi: number; h2: number; offset?: number } | null;
+}
+
+/** How many strikes per key the pickup estimate averages. */
+export const PICKUP_STRIKES = 3;
+
+export function pickupStats(list: number[] | undefined): { mean: number; spread: number; n: number } | null {
+  if (!list || list.length === 0) return null;
+  const mean = list.reduce((a, b) => a + b, 0) / list.length;
+  const spread = list.length > 1 ? Math.max(...list) - Math.min(...list) : 0;
+  return { mean, spread, n: list.length };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,5 +68,5 @@ function save(key: string, value: unknown): void {
 
 export const loadSettings = () => load<Settings>(SETTINGS_KEY, DEFAULT_SETTINGS);
 export const saveSettings = (s: Settings) => save(SETTINGS_KEY, s);
-export const loadReadings = () => load<Readings>(READINGS_KEY, { cents: {}, voicing: {}, reference: null });
+export const loadReadings = () => load<Readings>(READINGS_KEY, { cents: {}, voicing: {}, pickup: {}, reference: null });
 export const saveReadings = (r: Readings) => save(READINGS_KEY, r);

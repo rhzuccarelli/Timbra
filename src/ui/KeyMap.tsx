@@ -1,9 +1,9 @@
 import { midiName } from '../analysis/notes';
 import { signed, statusOf, type Status } from '../format';
-import { KEY_RANGE, type Readings } from '../store';
+import { KEY_RANGE, pickupStats, type Readings } from '../store';
 import { Segmented } from './parts';
 
-export type MapMeasure = 'pitch' | 'voicing';
+export type MapMeasure = 'pitch' | 'voicing' | 'pickup';
 
 export interface KeyMapProps {
   readings: Readings;
@@ -18,12 +18,17 @@ export interface KeyMapProps {
 
 function deviation(r: Readings, measure: MapMeasure, midi: number): number | undefined {
   if (measure === 'pitch') return r.cents[midi];
+  if (measure === 'pickup') {
+    const st = pickupStats(r.pickup?.[midi]);
+    const ref = r.reference?.offset;
+    return st === null || ref === undefined ? undefined : st.mean - ref;
+  }
   const v = r.voicing[midi];
   return v === undefined || !r.reference ? undefined : v - r.reference.h2;
 }
 
 export function KeyMap(p: KeyMapProps) {
-  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : [1, 3];
+  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : p.measure === 'pickup' ? [0.1, 0.25] : [1, 3];
   const counts: Record<Status, number> = { good: 0, close: 0, out: 0, none: 0 };
   const rows: { label: string; keys: { midi: number; status: Status }[] }[] = [];
   for (let start = KEY_RANGE.lowest; start <= KEY_RANGE.highest; start += 12) {
@@ -37,20 +42,23 @@ export function KeyMap(p: KeyMapProps) {
   }
   const sel = p.selected;
   const selDev = sel === null ? undefined : deviation(p.readings, p.measure, sel);
-  const unit = p.measure === 'pitch' ? 'cents' : 'dB vs reference';
+  const unit = p.measure === 'pitch' ? 'cents' : p.measure === 'pickup' ? 'w vs reference' : 'dB vs reference';
 
   return (
     <div class="stack-16">
       <Segmented
         label="Measure"
         value={p.measure}
-        options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }]}
+        options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }, { value: 'pickup', label: 'Pickup' }]}
         onChange={p.onMeasure}
       />
       <div class="meta mono">
         {counts.good} in tolerance · {counts.close} close · {counts.out} need work · {counts.none} not measured
       </div>
       {p.measure === 'voicing' && !p.readings.reference && <p class="meta muted">Capture a reference on the Voice screen first.</p>}
+      {p.measure === 'pickup' && p.readings.reference?.offset === undefined && (
+        <p class="meta muted">Strike the reference key a few times on the Voice screen, then capture it, so it carries a pickup estimate.</p>
+      )}
       <div class="keymap">
         {rows.map((r) => (
           <div class="keymap-row">
@@ -78,7 +86,7 @@ export function KeyMap(p: KeyMapProps) {
         <div class="section stack-12">
           <div class="split end">
             <span class="title">{midiName(sel)}</span>
-            <span class="mono">{selDev === undefined ? 'Not measured' : `${signed(selDev, 1)} ${unit}`}</span>
+            <span class="mono">{selDev === undefined ? 'Not measured' : `${signed(selDev, p.measure === 'pickup' ? 2 : 1)} ${unit}`}</span>
           </div>
           <div class="pair">
             <button type="button" class="btn primary" onClick={() => p.onTune(sel)}>Tune this key</button>
