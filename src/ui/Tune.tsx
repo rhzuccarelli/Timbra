@@ -1,4 +1,4 @@
-import type { StrikeResult } from '../analysis/analyzer';
+import type { LiveReading, StrikeResult } from '../analysis/analyzer';
 import { SETTLE_S } from '../analysis/analyzer';
 import { midiName, midiToFreq } from '../analysis/notes';
 import { num, signed, statusOf } from '../format';
@@ -7,6 +7,8 @@ import { Needle, Segmented, Tick, Toggle } from './parts';
 
 export interface TuneProps {
   last: StrikeResult | null;
+  /** Reading while the note still rings; replaced by `last` when it ends. */
+  live: LiveReading | null;
   currentMidi: number;
   walk: boolean;
   lock: boolean;
@@ -23,19 +25,21 @@ const TRACE_S = 1.5;
 
 export function Tune(p: TuneProps) {
   const shown = p.last;
-  const midi = shown ? shown.midi : p.currentMidi;
-  const c = shown ? shown.cents : null;
+  const live = p.live;
+  const midi = live ? live.midi : shown ? shown.midi : p.currentMidi;
+  const c = live ? live.cents : shown ? shown.cents : null;
   const status = statusOf(c ?? undefined, p.tolerance, 3);
   const inTol = status === 'good';
-  const walkMovedOn = p.walk && !p.lock && shown && shown.midi !== p.currentMidi;
+  const walkMovedOn = !live && p.walk && !p.lock && shown && shown.midi !== p.currentMidi;
 
   let line = 'Strike a key.';
   let comment = 'It will not tune itself.';
   if (c !== null) {
     comment = '';
+    if (live) comment = 'Still ringing. Final reading when it fades.';
     if (inTol) {
       line = 'In tolerance.';
-      comment = 'Leave it alone.';
+      if (!live) comment = 'Leave it alone.';
     } else if (c > 0) line = 'Sharp. Move the spring toward the tip.';
     else line = 'Flat. Move the spring toward the base.';
   }
@@ -54,7 +58,7 @@ export function Tune(p: TuneProps) {
 
   const tx = (t: number) => (t / TRACE_S) * 300;
   const ty = (v: number) => Math.max(3, Math.min(60, 36 - v * 1.6));
-  const points = shown ? shown.trace.filter((pt) => pt.t <= TRACE_S).map((pt) => `${tx(pt.t).toFixed(1)},${ty(pt.cents).toFixed(1)}`).join(' ') : '';
+  const points = shown && !live ? shown.trace.filter((pt) => pt.t <= TRACE_S).map((pt) => `${tx(pt.t).toFixed(1)},${ty(pt.cents).toFixed(1)}`).join(' ') : '';
 
   return (
     <div class="tune stack-16">
@@ -78,7 +82,8 @@ export function Tune(p: TuneProps) {
       <div class="cents-line">
         <span class="mono cents" aria-live="polite">{c === null ? '—' : signed(c, 1)}</span>
         <span class="mono muted">cents</span>
-        {inTol && <Tick label="In tolerance" />}
+        {inTol && !live && <Tick label="In tolerance" />}
+        {live && <span class="live-tag">LIVE</span>}
       </div>
       <div class="status-line">
         {line} {comment && <span class="comment">{comment}</span>}
@@ -91,7 +96,7 @@ export function Tune(p: TuneProps) {
       <div class="stack-8 tune-trace">
         <div class="meta muted split">
           <span>Pitch through the last strike</span>
-          <span class="mono">{shown ? `${num(shown.f0, 2)} Hz · frozen` : 'No strike yet'}</span>
+          <span class="mono">{live ? `${num(live.f0, 2)} Hz · live` : shown ? `${num(shown.f0, 2)} Hz · frozen` : 'No strike yet'}</span>
         </div>
         <svg class="trace" viewBox="0 0 300 72" role="img" aria-label="Pitch of the last strike over time">
           <rect x="0" y={36 - p.tolerance * 1.6} width="300" height={p.tolerance * 3.2} class="trace-band" />

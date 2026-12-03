@@ -41,6 +41,8 @@ Audio input needs a secure page: `localhost` works, and so does the https GitHub
 `public/capture-worklet.js` (AudioWorklet) collects input blocks, `src/analysis/worker.ts` (Web Worker) runs the analysis, and the screens only receive results.
 
 - **Strike detection** (`src/analysis/analyzer.ts`): level rises 20 dB over the running noise floor.
+- **Live reading**: about 0,25 s after a strike the Tune screen shows a provisional reading (marked LIVE), updated every 60 ms while the note rings; the final, more precise reading replaces it when the note fades or after 1,6 s.
+- **Listening bar**: under the header on every screen, with an input meter and the noise floor. It says when iOS has paused audio (a tap resumes it), when no audio is arriving, or when the input is unplugged.
 - **Pitch**: the McLeod method finds the key; a long, zero-padded FFT over the settled part of the note (from 150 ms to about 1.35 s) refines the frequency from the first four harmonics.
 - **Accuracy on synthetic strikes**: within ±0.2 cents from A2 up, ±0.5 cents on the lowest octave (see `tests/analyzer.test.ts`).
 
