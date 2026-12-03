@@ -12,10 +12,12 @@ export interface DynReading {
   h2: number;
   /** H3 − H1, dB. */
   h3: number;
-  /** Fitted swing right after the strike, curve widths. Sets the dynamic. */
-  swing: number;
+  /** Peak level of the strike, dBFS. Sets the dynamic. */
+  peakDb?: number;
+  /** Fitted swing right after the strike, curve widths. Missing when the pickup fit was weak. */
+  swing?: number;
   /** Swing in the middle of the window H2 − H1 was measured over (the tone decays). */
-  at: number;
+  at?: number;
 }
 
 /**
@@ -60,7 +62,7 @@ export function growth(d: KeyDynamics | undefined): number | undefined {
  * would give at the same swings. Positive: brighter than the target.
  */
 export function vsTarget(d: KeyDynamics | undefined, targetOffset: number): number | undefined {
-  const pts = DYNAMICS.map((k) => d?.[k]).filter((x): x is DynReading => !!x);
+  const pts = DYNAMICS.map((k) => d?.[k]).filter((x): x is DynReading & { at: number } => !!x && x.at !== undefined);
   if (!pts.length) return undefined;
   return pts.reduce((sum, r) => sum + (r.h2 - modelVoicing(targetOffset, r.at).h2), 0) / pts.length;
 }
