@@ -64,11 +64,11 @@ export function Noise(p: { level: LevelEvent | null; last: StrikeResult | null; 
   const clipping = p.last !== null && p.last.peakDb > -1;
   const hum = p.noise?.hum ?? null;
 
-  let snrHint = 'Play a key at f to measure signal to noise: the strike against the quiet between strikes.';
+  let snrHint = 'Play a key at normal strength to measure signal to noise: the strike against the quiet between strikes.';
   if (clipping) snrHint = 'The last strike reached full scale and may have clipped. Turn the input gain down a little.';
-  else if (verdict === 'good') snrHint = 'Good. Quiet p strikes and the end of the decay read cleanly.';
+  else if (verdict === 'good') snrHint = 'Good. Soft strikes and the end of the decay read cleanly.';
   else if (verdict === 'ok')
-    snrHint = 'OK. Readings are fine, but the quietest p strikes and the tail of the decay pick up noise. Raise the input gain until f strikes peak around −6 dBFS.';
+    snrHint = 'OK. Readings are fine, but the softest strikes and the tail of the decay pick up noise. Raise the input gain until normal strikes peak around −6 dBFS.';
   else if (verdict === 'noisy')
     snrHint = 'Too noisy for precise voicing. Raise the input gain, use the interface’s line input rather than a microphone, and check the cable and the Rhodes volume knob.';
 

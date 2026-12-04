@@ -42,11 +42,6 @@ export function distanceToZone(offset: number, zone: Zone): number {
   return 0;
 }
 
-/** Playing dynamic: piano, forte, fortissimo. */
-export type Dynamic = 'p' | 'f' | 'ff';
-export const DYNAMICS: Dynamic[] = ['p', 'f', 'ff'];
-// The dynamic of a strike comes from its level: see levels.ts.
-
 /** Offset in the middle of a zone, used as the target position. */
 export function zoneCentre(zone: Zone): number {
   return (zone.from + zone.to) / 2;
