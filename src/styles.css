@@ -228,20 +228,7 @@ p { margin: 0; }
 .zone-list { display: grid; grid-template-columns: 16px 64px 1fr; gap: 2px 8px; font-size: 12px; line-height: 16px; }
 .zone-list .on { font-weight: 700; }
 
-/* Dynamics (Voice 05) */
-.dyn-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.dyn-slot { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px dashed var(--hairline); }
-.dyn-slot.done { border: 1px solid var(--ink); }
-.dyn-slot.next { border: 2px solid var(--ink); }
-.dyn-mark { font-family: 'Schibsted Grotesk', serif; font-style: italic; font-weight: 700; font-size: 20px; line-height: 24px; }
-.dyn-chart { width: 100%; height: auto; display: block; color: var(--ink); }
-.dyn-chart .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
-.dyn-chart .pk-zone-edge, .dyn-chart .dyn-grid { stroke: var(--hairline); }
-
 /* Charts in the Noise screen */
 .kb-chart { width: 100%; height: auto; display: block; color: var(--ink); }
 .kb-chart .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
 .kb-chart .dyn-grid { stroke: var(--hairline); }
-.dyn-band-f { fill: rgba(17, 17, 17, 0.08); }
-.dyn-band-ff { fill: rgba(17, 17, 17, 0.18); }
-.dyn-band-label { font-family: 'Schibsted Grotesk', serif; font-style: italic; font-weight: 700; font-size: 12px; fill: var(--ink); }

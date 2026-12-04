@@ -1,12 +1,10 @@
 import { midiName } from '../analysis/notes';
 import { signed, statusOf, type Status } from '../format';
 import { KEY_RANGE, pickupStats, type Readings } from '../store';
-import { distanceToZone, DYNAMICS, zoneById, type ZoneId } from '../analysis/zones';
-import { growthVsNeighbours } from '../analysis/dynamics';
-import { KeyboardDynamics } from './KeyboardDynamics';
+import { distanceToZone, zoneById, type ZoneId } from '../analysis/zones';
 import { Segmented } from './parts';
 
-export type MapMeasure = 'pitch' | 'voicing' | 'pickup' | 'dynamics';
+export type MapMeasure = 'pitch' | 'voicing' | 'pickup';
 
 export interface KeyMapProps {
   readings: Readings;
@@ -22,7 +20,6 @@ export interface KeyMapProps {
 
 function deviation(r: Readings, measure: MapMeasure, midi: number, target: 'reference' | ZoneId = 'reference'): number | undefined {
   if (measure === 'pitch') return r.cents[midi];
-  if (measure === 'dynamics') return growthVsNeighbours(r.dynamics ?? {}, midi);
   if (measure === 'pickup') {
     const st = pickupStats(r.pickup?.[midi]);
     const zone = target === 'reference' ? undefined : zoneById(target);
@@ -35,7 +32,7 @@ function deviation(r: Readings, measure: MapMeasure, midi: number, target: 'refe
 }
 
 export function KeyMap(p: KeyMapProps) {
-  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : p.measure === 'pickup' ? (p.target === 'reference' ? [0.1, 0.25] : [0.001, 0.15]) : p.measure === 'dynamics' ? [2, 4] : [1, 3];
+  const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : p.measure === 'pickup' ? (p.target === 'reference' ? [0.1, 0.25] : [0.001, 0.15]) : [1, 3];
   const counts: Record<Status, number> = { good: 0, close: 0, out: 0, none: 0 };
   const rows: { label: string; keys: { midi: number; status: Status }[] }[] = [];
   for (let start = KEY_RANGE.lowest; start <= KEY_RANGE.highest; start += 12) {
@@ -49,33 +46,23 @@ export function KeyMap(p: KeyMapProps) {
   }
   const sel = p.selected;
   const selDev = sel === null ? undefined : deviation(p.readings, p.measure, sel, p.target);
-  const unit = p.measure === 'pitch' ? 'cents' : p.measure === 'dynamics' ? 'dB p→ff growth vs neighbours' : p.measure === 'pickup' ? (p.target === 'reference' ? 'w vs reference' : `w from the ${zoneById(p.target)?.name} zone`) : 'dB vs reference';
+  const unit = p.measure === 'pitch' ? 'cents' : p.measure === 'pickup' ? (p.target === 'reference' ? 'w vs reference' : `w from the ${zoneById(p.target)?.name} zone`) : 'dB vs reference';
 
   return (
     <div class="stack-16">
       <Segmented
         label="Measure"
         value={p.measure}
-        options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }, { value: 'pickup', label: 'Pickup' }, { value: 'dynamics', label: 'p·f·ff' }]}
+        options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }, { value: 'pickup', label: 'Pickup' }]}
         onChange={p.onMeasure}
       />
       <div class="meta mono">
         {counts.good} in tolerance · {counts.close} close · {counts.out} need work · {counts.none} not measured
       </div>
       {p.measure === 'voicing' && !p.readings.reference && <p class="meta muted">Capture a reference on the Voice screen first.</p>}
-      {p.measure === 'dynamics' && (
-        <>
-          <KeyboardDynamics dynamics={p.readings.dynamics ?? {}} selected={p.selected} />
-          <p class="meta muted">Each key is compared with its neighbours: how much brighter it gets from p to ff. A key that turns bright much faster (tine too close to centre) or stays dull (too far) stands out. Needs p and ff on the key and on at least two neighbours.</p>
-        </>
-      )}
       {p.measure === 'pickup' && p.target !== 'reference' && (
         <p class="meta muted">Target: {zoneById(p.target)?.name} zone. Change it on the Voice screen.</p>
       )}
-      {p.measure === 'voicing' && p.readings.reference?.strength && (() => {
-        const n = Object.entries(p.readings.strength ?? {}).filter(([, st]) => st !== p.readings.reference!.strength).length;
-        return n > 0 ? <p class="meta muted">{n} keys were played at a different dynamic than the reference ({p.readings.reference!.strength}). Their voicing is not like for like.</p> : null;
-      })()}
       {p.measure === 'pickup' && p.target === 'reference' && p.readings.reference?.offset === undefined && (
         <p class="meta muted">Strike the reference key a few times on the Voice screen, then capture it, so it carries a pickup estimate.</p>
       )}
@@ -106,14 +93,6 @@ export function KeyMap(p: KeyMapProps) {
         <div class="section stack-12">
           <div class="split end">
             <span class="title">{midiName(sel)}</span>
-            {p.measure === 'dynamics' && (
-              <span class="meta mono muted">
-                {DYNAMICS.map((k) => {
-                  const r = p.readings.dynamics?.[sel]?.[k];
-                  return `${k} ${r ? signed(r.h2, 0) : '—'}`;
-                }).join(' · ')}
-              </span>
-            )}
             <span class="mono">{selDev === undefined ? 'Not measured' : `${signed(selDev, p.measure === 'pickup' ? 2 : 1)} ${unit}`}</span>
           </div>
           <div class="pair">
