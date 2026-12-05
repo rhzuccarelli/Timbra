@@ -13,7 +13,8 @@ export interface SettingsProps {
 export function Settings(p: SettingsProps) {
   const s = p.settings;
   return (
-    <div class="stack-16">
+    <div class="settings stack-16">
+      <div class="col col-main">
       <Section index="01" title="Instrument">
         <Row index="01.1" label="Name">
           <input class="field" value={s.instrumentName} aria-label="Instrument name" onInput={(e) => p.onChange({ instrumentName: (e.target as HTMLInputElement).value })} />
@@ -41,6 +42,9 @@ export function Settings(p: SettingsProps) {
         <Row index="02.3" label="In use"><span>{p.inputLabel ?? '—'}</span></Row>
       </Section>
 
+      </div>
+
+      <div class="col col-side">
       <Section index="03" title="Tuning">
         <Row index="03.1" label="A4">
           <div class="stepper">
@@ -62,6 +66,7 @@ export function Settings(p: SettingsProps) {
       </Section>
 
       <p class="meta mono muted">Timbra {__APP_VERSION__}</p>
+      </div>
     </div>
   );
 }

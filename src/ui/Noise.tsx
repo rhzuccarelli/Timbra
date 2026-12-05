@@ -84,7 +84,8 @@ export function Noise(p: { level: LevelEvent | null; last: StrikeResult | null; 
   }
 
   return (
-    <div class="stack-16">
+    <div class="noise stack-16">
+      <div class="col col-side noise-side">
       <Section index="01" title="Level">
         <Row index="01.1" label="Noise floor"><span class="mono">{floor !== undefined && Number.isFinite(floor) ? `${num(floor, 0)} dBFS` : '—'}</span></Row>
         <Row index="01.2" label="Input now"><span class="mono">{p.level ? `${num(p.level.db, 0)} dBFS` : '—'}</span></Row>
@@ -109,6 +110,9 @@ export function Noise(p: { level: LevelEvent | null; last: StrikeResult | null; 
         <p class="hint">{humHint}</p>
       </Section>
 
+      </div>
+
+      <div class="col col-main noise-main">
       <Section index="03" title="Noise spectrum" aside={<span class="muted">between strikes, Hz</span>}>
         {p.noise ? <Spectrum report={p.noise} /> : <p class="muted">Measuring. Keep the keys still for about a second.</p>}
         {p.noise && (
@@ -125,6 +129,7 @@ export function Noise(p: { level: LevelEvent | null; last: StrikeResult | null; 
           </>
         )}
       </Section>
+      </div>
     </div>
   );
 }

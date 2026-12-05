@@ -58,12 +58,13 @@ export function Voice(p: VoiceProps) {
   }
 
   return (
-    <div class="stack-16">
-      <div class="split end">
+    <div class="voice stack-16">
+      <div class="split end voice-head">
         <span class="name">{p.last ? p.last.name : '—'}</span>
         <span class="meta mono muted">{ref ? `Ref. ${midiName(ref.midi)} · ${signed(ref.h2, 1)} dB` : 'Ref. [none yet]'}</span>
       </div>
 
+      <div class="col col-main voice-main">
       <Section index="01" title="Harmonics" aside={<span class="muted">dB vs fundamental</span>}>
         <div class="bars" role="img" aria-label="Harmonic levels of the last strike">
           {Array.from({ length: 8 }, (_, k) => {
@@ -98,14 +99,20 @@ export function Voice(p: VoiceProps) {
         />
         {hasH2 && <p class="meta muted">Louder playing always reads more hollow here. Strike every key about as hard as the reference.</p>}
       </Section>
+      </div>
 
+      <div class="col col-side voice-strike">
       <Section index="03" title="Strike">
         <Row index="03.1" label="Level, peak">
           <span class="mono">{p.last ? `${num(p.last.peakDb, 1)} dBFS` : '—'}</span>
         </Row>
       </Section>
+      </div>
 
+      <div class="voice-pickup">
       <Section index="04" title="Pickup curve" aside={<span class="muted">estimate</span>}>
+        <div class="col-pair">
+        <div class="col col-main">
         <PickupCurve fit={fit} offset={stats ? stats.mean : fit?.offset ?? null} target={targetZone} refOffset={targetZone ? undefined : refOffset} />
         <div class="zone-list">
           {ZONES.map((z) => (
@@ -117,6 +124,8 @@ export function Voice(p: VoiceProps) {
           ))}
         </div>
         <p class="meta muted">One side of the centre is drawn: from the sound alone, left and right are the same.</p>
+        </div>
+        <div class="col col-side">
         <Row index="04.1" label="Target">
           <select class="field" aria-label="Voicing target" value={p.target} onChange={(e) => p.onTarget((e.target as HTMLSelectElement).value as 'reference' | ZoneId)}>
             <option value="reference">Reference key{ref ? ` (${midiName(ref.midi)})` : ''}</option>
@@ -142,14 +151,19 @@ export function Voice(p: VoiceProps) {
           <span class="mono">{fit ? `${num(fit.errorDb, 1)} dB${fit.confident ? '' : ' · weak'}` : '—'}</span>
         </Row>
         <p class="hint">{pickupHint}</p>
+        </div>
+        </div>
       </Section>
+      </div>
 
+      <div class="col col-side voice-actions">
       <div class="pair">
         <button type="button" class="btn primary" disabled={!hasH2} onClick={p.onCapture}>Capture as reference</button>
         <button type="button" class="btn" disabled={!ref} onClick={p.onClearReference}>Clear reference</button>
       </div>
       <p class="hint">{hint}</p>
-      <p class="meta muted">Decay time and the bell and bark measures arrive in the next milestone.</p>
+      </div>
+      <p class="meta muted voice-foot">Decay time and the bell and bark measures arrive in the next milestone.</p>
     </div>
   );
 }
