@@ -232,3 +232,111 @@ p { margin: 0; }
 .kb-chart { width: 100%; height: auto; display: block; color: var(--ink); }
 .kb-chart .svg-meta { font-family: 'OCR B', monospace; font-size: 9px; fill: var(--ink-muted); }
 .kb-chart .dyn-grid { stroke: var(--hairline); }
+
+/* Columns. On phones and in portrait they vanish (display: contents) and the
+   screen reads top to bottom as before. In landscape on an iPad or a Mac
+   they become a wide column and a narrow one, about 5 to 3. */
+.col, .col-pair { display: contents; }
+
+@media (orientation: landscape) and (min-width: 960px) and (min-height: 560px) {
+  /* Frame: header and listening bar across the top, the screens as an index
+     down the left edge, the page to the right of it. */
+  .app {
+    max-width: 1366px;
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: 'top top' 'listen listen' 'nav page';
+  }
+  .topbar { grid-area: top; padding-left: 24px; padding-right: 16px; }
+  .listenbar { grid-area: listen; grid-template-columns: 10px 1fr 160px 48px; padding: 8px 24px; }
+  .content { grid-area: page; padding: 24px 40px 32px 36px; }
+  .tabs {
+    grid-area: nav;
+    display: flex;
+    flex-direction: column;
+    border-top: none;
+    border-right: 1px solid var(--ink);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+  }
+  .tab {
+    flex: 0 0 auto;
+    min-height: 88px;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 12px 16px;
+    gap: 4px;
+    border-right: none;
+    border-bottom: 1px solid var(--hairline);
+    text-align: left;
+  }
+  .tab:last-child { border-bottom: 1px solid var(--hairline); }
+
+  /* Shared: a grid of a wide main column and a narrow side column with a
+     hairline between them. Bands that span both are one column. */
+  .tune, .voice, .map, .noise, .settings, .col-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    gap: 0;
+    align-items: start;
+  }
+  /* No row gap, so the hairline between the columns runs unbroken: items
+     carry their own space below. */
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding-bottom: 24px; }
+  .col-pair > .col { padding-bottom: 0; }
+  .col-main { padding-right: 32px; }
+  .col-side { padding-left: 24px; border-left: 1px solid var(--hairline); align-self: stretch; }
+
+  /* 01 Tune: the reading large on the left, controls and the trace on the
+     right, the strobe as a band under both. */
+  .tune { min-height: 100%; grid-template-areas: 'main modes' 'main side' 'strobe strobe'; grid-template-rows: auto 1fr auto; }
+  .tune-main { grid-area: main; }
+  .tune-modes { grid-area: modes; flex-direction: column; padding: 0 0 16px 24px; border-left: 1px solid var(--hairline); align-self: stretch; }
+  .tune-modes > * { flex: 0 0 auto; }
+  .tune-side { grid-area: side; }
+  .tune .strobe { grid-area: strobe; height: 48px; }
+  .tune .key-name { font-size: 136px; line-height: 124px; }
+  .tune .cents { font-size: 112px; line-height: 112px; }
+  .tune .needle { margin-top: 16px; }
+
+  /* 02 Voice: the key as a heading band; harmonics and voicing wide, the
+     strike and the reference narrow; the pickup curve as a band whose body
+     splits along the same line. */
+  .voice { grid-template-areas: 'head head' 'main strike' 'main actions' 'pickup pickup' 'foot foot'; grid-template-rows: auto auto 1fr auto auto; }
+  .voice-head { grid-area: head; padding-bottom: 24px; }
+  .voice-main { grid-area: main; }
+  .voice-strike { grid-area: strike; }
+  .voice-actions { grid-area: actions; padding-top: 8px; }
+  .voice-actions .pair { flex-direction: column; }
+  .voice-pickup { grid-area: pickup; }
+  .voice-foot { grid-area: foot; padding-top: 24px; }
+  .voice .name { font-size: 80px; line-height: 80px; }
+
+  /* 03 Map: the keyboard wide, the measure and the chosen key narrow. */
+  .map { grid-template-areas: 'keys controls' 'keys detail'; grid-template-rows: auto 1fr; }
+  .map-keys { grid-area: keys; }
+  .map-controls { grid-area: controls; }
+  .map-detail { grid-area: detail; padding-top: 4px; }
+  .map-detail .pair { flex-direction: column; }
+  .map-controls .segmented .btn { flex: 1 1 0; min-width: 0; }
+  .map .key { height: 56px; }
+  .keymap { gap: 6px; }
+
+  /* 04 Noise: turned around, so the sections still read 01, 02, 03: the
+     numbers narrow on the left, the spectrum wide on the right. */
+  .noise { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); grid-template-areas: 'side main'; }
+  .noise-side { grid-area: side; padding-left: 0; padding-right: 32px; border-left: none; border-right: 1px solid var(--hairline); }
+  .noise-main { grid-area: main; padding-right: 0; padding-left: 24px; }
+
+  /* Start: the name on the left, the button on the right. */
+  .start {
+    max-width: 1100px;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    column-gap: 56px;
+    align-items: end;
+  }
+  .start > .stack-28 { align-self: stretch; justify-content: space-between; }
+  .start .name { font-size: 112px; line-height: 104px; }
+}

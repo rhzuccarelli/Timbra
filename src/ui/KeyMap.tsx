@@ -49,7 +49,8 @@ export function KeyMap(p: KeyMapProps) {
   const unit = p.measure === 'pitch' ? 'cents' : p.measure === 'pickup' ? (p.target === 'reference' ? 'w vs reference' : `w from the ${zoneById(p.target)?.name} zone`) : 'dB vs reference';
 
   return (
-    <div class="stack-16">
+    <div class="map stack-16">
+      <div class="col col-side map-controls">
       <Segmented
         label="Measure"
         value={p.measure}
@@ -66,6 +67,8 @@ export function KeyMap(p: KeyMapProps) {
       {p.measure === 'pickup' && p.target === 'reference' && p.readings.reference?.offset === undefined && (
         <p class="meta muted">Strike the reference key a few times on the Voice screen, then capture it, so it carries a pickup estimate.</p>
       )}
+      </div>
+      <div class="col col-main map-keys">
       <div class="keymap">
         {rows.map((r) => (
           <div class="keymap-row">
@@ -89,6 +92,8 @@ export function KeyMap(p: KeyMapProps) {
         <span><i class="key out" />Needs work</span>
         <span><i class="key none" />Not measured</span>
       </div>
+      </div>
+      <div class="col col-side map-detail">
       {sel !== null ? (
         <div class="section stack-12">
           <div class="split end">
@@ -103,6 +108,7 @@ export function KeyMap(p: KeyMapProps) {
       ) : (
         <p class="muted">Tap a key for its reading. One row per octave, E1 to E7.</p>
       )}
+      </div>
     </div>
   );
 }

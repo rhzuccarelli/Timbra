@@ -67,6 +67,7 @@ export function Tune(p: TuneProps) {
         <Toggle on={p.lock} onClick={p.onLock}>{p.lock ? `Locked on ${midiName(p.currentMidi)}` : 'Auto detect'}</Toggle>
       </div>
 
+      <div class="col col-main tune-main">
       <div class="key-line section">
         <div class="stack-4">
           <span class="meta mono muted">Key {midi - KEY_RANGE.lowest + 1}/73 · {num(midiToFreq(midi, p.a4), 2)} Hz</span>
@@ -91,8 +92,10 @@ export function Tune(p: TuneProps) {
       </div>
 
       <Needle value={c === null ? null : Math.max(-20, Math.min(20, c))} range={20} zoneHalf={p.tolerance} labels={['−20', '+20', '0']} />
+      </div>
       <div class="strobe" style={strobeStyle} aria-hidden="true" />
 
+      <div class="col col-side tune-side">
       <div class="stack-8 tune-trace">
         <div class="meta muted split">
           <span>Pitch through the last strike</span>
@@ -119,6 +122,7 @@ export function Tune(p: TuneProps) {
       </div>
       <p class="hint tune-hint">{hint}</p>
       {p.warning && <p class="meta">{p.warning}</p>}
+      </div>
     </div>
   );
 }
