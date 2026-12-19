@@ -152,15 +152,15 @@ p { margin: 0; }
 .needle-hand { position: absolute; top: 0; width: 3px; margin-left: -1px; height: 44px; background: var(--ink); transition: left 120ms ease-out; }
 .needle-label { position: absolute; top: 38px; color: var(--ink-muted); }
 .needle-label.left { left: 0; } .needle-label.right { right: 0; } .needle-label.mid { left: 50%; transform: translateX(-50%); }
-.strobe {
-  height: 24px;
-  border: 1px solid var(--ink);
-  background-image: repeating-linear-gradient(90deg, var(--ink) 0 12px, var(--paper) 12px 24px);
-  animation-name: strobe;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-@keyframes strobe { from { background-position: 0 0; } to { background-position: 48px 0; } }
+.strobe { height: 32px; display: flex; flex-direction: column; border: 1px solid var(--ink); }
+/* Top band: the fixed reference. Bottom band: drifts against it. */
+.strobe-band { flex: 1 1 0; background-image: repeating-linear-gradient(90deg, var(--ink) 0 12px, var(--paper) 12px 24px); }
+.strobe-ref { border-bottom: 3px solid var(--paper); }
+/* Under the reading, a fixed two-line slot: the verdict, then the aside.
+   Its height never changes, so the needle and strobe below stay put. */
+.status-line { display: flex; flex-direction: column; height: 40px; overflow: hidden; }
+.status-line > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 20px; }
+.cents-line { min-height: 56px; }
 .trace { width: 100%; height: auto; display: block; }
 .trace-band { fill: rgba(17, 17, 17, 0.08); }
 .trace-zero { stroke: var(--ink); stroke-dasharray: 3 3; }
@@ -202,6 +202,7 @@ p { margin: 0; }
   .tune .needle, .tune .strobe { grid-column: 1 / -1; }
   .key-name { font-size: 112px; line-height: 100px; }
   .cents { font-size: 96px; line-height: 96px; }
+  .cents-line { min-height: 96px; }
   .tab { min-height: 44px; flex-direction: row; gap: 8px; }
 }
 
@@ -296,9 +297,10 @@ p { margin: 0; }
   .tune-modes { grid-area: modes; flex-direction: column; padding: 0 0 16px 24px; border-left: 1px solid var(--hairline); align-self: stretch; }
   .tune-modes > * { flex: 0 0 auto; }
   .tune-side { grid-area: side; }
-  .tune .strobe { grid-area: strobe; height: 48px; }
+  .tune .strobe { grid-area: strobe; height: 56px; }
   .tune .key-name { font-size: 136px; line-height: 124px; }
   .tune .cents { font-size: 112px; line-height: 112px; }
+  .tune .cents-line { min-height: 112px; }
   .tune .needle { margin-top: 16px; }
 
   /* 02 Voice: the key as a heading band; harmonics and voicing wide, the
