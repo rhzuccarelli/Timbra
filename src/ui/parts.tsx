@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 
 /** The one hand-drawn inspection tick a screen may carry. */
 export function Tick({ label, size = 1 }: { label: string; size?: number }) {
@@ -73,6 +74,46 @@ export function Needle(props: { value: number | null; range: number; zoneCenter?
       <span class="needle-label meta mono left">{props.labels[0]}</span>
       {props.labels[2] && <span class="needle-label meta mono mid">{props.labels[2]}</span>}
       <span class="needle-label meta mono right">{props.labels[1]}</span>
+    </div>
+  );
+}
+
+/** One strobe period, in px: a black bar and a white gap. */
+const STROBE_PERIOD = 24;
+/** Drift of the moving band per cent of error, in px per second. */
+const STROBE_PX_PER_CENT = 9.6;
+
+/**
+ * Two bands of bars, one over the other. The top band is the reference and
+ * never moves. The bottom band drifts against it: right when sharp, left when
+ * flat, faster the further out, and it lines up and stops when in tune.
+ */
+export function Strobe({ cents }: { cents: number | null }) {
+  const moving = useRef<HTMLDivElement>(null);
+  const speed = useRef(0);
+  speed.current = cents === null || Math.abs(cents) < 0.25 ? 0 : Math.max(-40, Math.min(40, cents)) * STROBE_PX_PER_CENT;
+
+  useEffect(() => {
+    let phase = 0;
+    let last = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (speed.current !== 0) {
+        phase = (phase + speed.current * dt) % STROBE_PERIOD;
+        if (moving.current) moving.current.style.backgroundPositionX = `${phase.toFixed(2)}px`;
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return (
+    <div class="strobe" aria-hidden="true">
+      <div class="strobe-band strobe-ref" />
+      <div class="strobe-band strobe-move" ref={moving} />
     </div>
   );
 }

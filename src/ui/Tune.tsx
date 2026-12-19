@@ -3,7 +3,7 @@ import { SETTLE_S } from '../analysis/analyzer';
 import { midiName } from '../analysis/notes';
 import { stretchCents, targetFreq, type KeyRange, type Stretch } from '../analysis/stretch';
 import { num, signed, statusOf } from '../format';
-import { Needle, Segmented, Tick, Toggle } from './parts';
+import { Needle, Segmented, Strobe, Tick, Toggle } from './parts';
 
 export interface TuneProps {
   last: StrikeResult | null;
@@ -56,13 +56,6 @@ export function Tune(p: TuneProps) {
   else if (p.walk && !p.lock) hint = `Guided walk: tune ${midiName(p.currentMidi)} to ±${p.tolerance} cents, then it moves on.`;
   else if (p.lock) hint = `Locked on ${midiName(p.currentMidi)}. Neighbours ringing will not confuse it.`;
 
-  const ac = c === null ? 0 : Math.abs(c);
-  const strobeStyle = {
-    animationDuration: ac < 0.25 ? '1s' : `${Math.min(20, 5 / ac).toFixed(2)}s`,
-    animationDirection: c !== null && c < 0 ? 'reverse' : 'normal',
-    animationPlayState: c === null || ac < 0.25 ? 'paused' : 'running',
-  };
-
   const tx = (t: number) => (t / TRACE_S) * 300;
   const ty = (v: number) => Math.max(3, Math.min(60, 36 - v * 1.6));
   const points = shown && !live ? shown.trace.filter((pt) => pt.t <= TRACE_S).map((pt) => `${tx(pt.t).toFixed(1)},${ty(pt.cents).toFixed(1)}`).join(' ') : '';
@@ -97,13 +90,14 @@ export function Tune(p: TuneProps) {
         {live && <span class="live-tag">LIVE</span>}
       </div>
       <div class="status-line">
-        {line} {comment && <span class="comment">{comment}</span>}
+        <span class="status-main">{line}</span>
+        <span class="status-sub comment">{comment}</span>
       </div>
       </div>
 
       <Needle value={c === null ? null : Math.max(-20, Math.min(20, c))} range={20} zoneHalf={p.tolerance} labels={['−20', '+20', '0']} />
       </div>
-      <div class="strobe" style={strobeStyle} aria-hidden="true" />
+      <Strobe cents={c} />
 
       <div class="col col-side tune-side">
       <div class="stack-8 tune-trace">
