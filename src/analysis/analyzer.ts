@@ -15,7 +15,15 @@ export interface AnalyzerOptions {
 /** Search limits and partial model for the instrument. */
 function pitchMode(stretch: Stretch | undefined) {
   const piano = !!stretch && stretch !== 'none';
-  return { piano, minFreq: piano ? 25 : 35, maxFreq: piano ? 4500 : 3000 };
+  return {
+    piano,
+    minFreq: piano ? 25 : 35,
+    maxFreq: piano ? 4500 : 3000,
+    /** A piano string rings for many seconds while the pin is turned: keep reading until it fades. */
+    maxCaptureS: piano ? MAX_SUSTAIN_S : MAX_CAPTURE_S,
+    /** Pianos are often heard through a microphone, over room noise, and struck softly by a tuner. */
+    onsetOverFloorDb: piano ? 12 : ONSET_OVER_FLOOR_DB,
+  };
 }
 
 export interface TracePoint {
@@ -72,6 +80,11 @@ const HOP = 512;
 /** The attack of a tine reads sharp; pitch is measured after this. */
 export const SETTLE_S = 0.15;
 const MAX_CAPTURE_S = 1.6;
+/** Piano: longest a single strike is followed. */
+const MAX_SUSTAIN_S = 30;
+/** Piano: a re-strike of a string that still rings shows as this rise over the last RESTRIKE_LOOKBACK hops. */
+const RESTRIKE_RISE_DB = 4;
+const RESTRIKE_LOOKBACK = 6;
 const MIN_CAPTURE_S = 0.35;
 const ONSET_OVER_FLOOR_DB = 20;
 const ONSET_JUMP_DB = 6;
@@ -110,6 +123,13 @@ export class Analyzer {
   private capture: Float32Array[] = [];
   private captureHops = 0;
   private capturing = false;
+  /** Hops dropped from the front of a long piano capture: the buffer keeps only the latest MAX_CAPTURE_S. */
+  private trimmedHops = 0;
+  /** Key of the live readings so far in this capture, to keep reading when the tone gets less clear. */
+  private captureMidi: number | null = null;
+  private recentDb: number[] = [];
+  /** Capture hop of the last StrikeResult sent for a long piano note (0: none yet). */
+  private reportedAtHop = 0;
 
   private noise: NoiseMeter;
 
@@ -118,6 +138,9 @@ export class Analyzer {
   }
 
   setOptions(options: Partial<AnalyzerOptions>): void {
+    // The guided walk moved on (or the lock changed) while a piano string still rings:
+    // that string is no longer the key being tuned, so stop following it.
+    if (this.capturing && pitchMode(this.options.stretch).piano && 'lockMidi' in options && options.lockMidi !== this.options.lockMidi) this.abandon();
     this.options = { ...this.options, ...options };
   }
 
@@ -148,18 +171,33 @@ export class Analyzer {
     const silent = db < SILENCE_DB;
     if (Number.isNaN(this.floorDb) && !silent) this.floorDb = db;
     const sr = this.sampleRate;
-    const onset = db > this.floorDb + ONSET_OVER_FLOOR_DB && db > this.prevDb + ONSET_JUMP_DB;
+    const mode = pitchMode(this.options.stretch);
+    let onset = db > this.floorDb + mode.onsetOverFloorDb && db > this.prevDb + ONSET_JUMP_DB;
+    // A piano string struck again while it still rings rises less, and over a few milliseconds
+    // that can straddle two hops: compare with the quietest of the last few hops.
+    if (mode.piano && !onset && this.recentDb.length) onset = db > this.floorDb + mode.onsetOverFloorDb && db > Math.min(...this.recentDb) + RESTRIKE_RISE_DB && db > this.prevDb + 1;
 
     if (this.capturing) {
-      const elapsed = (this.captureHops * HOP) / sr;
+      const elapsed = ((this.captureHops + this.trimmedHops) * HOP) / sr;
       const restrike = onset && elapsed > 0.2;
       const faded = elapsed > 0.3 && db < this.floorDb + END_OVER_FLOOR_DB;
-      if (restrike || faded || elapsed >= MAX_CAPTURE_S) {
+      if (restrike || faded || elapsed >= mode.maxCaptureS) {
         this.finish(events);
       } else {
         this.capture.push(h);
         this.captureHops++;
+        // Long piano notes: keep only the latest stretch of tone, enough for the final reading.
+        const keep = Math.ceil((MAX_CAPTURE_S * sr) / HOP) + 1;
+        if (this.captureHops > keep) {
+          this.capture.shift();
+          this.captureHops--;
+          this.trimmedHops++;
+        }
         this.maybeLive(events);
+        // A piano note can ring for half a minute while the pin is turned: send a full
+        // reading every MAX_CAPTURE_S, so the map and the guided walk keep up.
+        const hops = this.captureHops + this.trimmedHops;
+        if (mode.piano && ((hops - this.reportedAtHop) * HOP) / sr >= MAX_CAPTURE_S) this.report(events);
       }
     }
     if (!this.capturing) {
@@ -167,6 +205,9 @@ export class Analyzer {
         this.capturing = true;
         this.capture = this.lastHop ? [this.lastHop, h] : [h];
         this.captureHops = 1;
+        this.trimmedHops = 0;
+        this.reportedAtHop = 0;
+        this.captureMidi = null;
       } else {
         // Follow the noise floor: quickly down, slowly up (about 2 dB per second).
         if (!silent && !Number.isNaN(this.floorDb)) this.floorDb = db < this.floorDb ? 0.7 * this.floorDb + 0.3 * db : this.floorDb + (0.02 * HOP) / 512;
@@ -178,6 +219,8 @@ export class Analyzer {
     if (report) events.noise.push(report);
     this.prevDb = db;
     this.lastHop = h;
+    this.recentDb.push(db);
+    if (this.recentDb.length > RESTRIKE_LOOKBACK) this.recentDb.shift();
   }
 
   private nextLiveHop = 0;
@@ -185,14 +228,21 @@ export class Analyzer {
   private maybeLive(events: AnalyzerEvents): void {
     const sr = this.sampleRate;
     const firstHop = Math.ceil((LIVE_FIRST_S * sr) / HOP) + 1;
-    if (this.captureHops < firstHop) {
+    const hops = this.captureHops + this.trimmedHops;
+    if (hops < firstHop) {
       this.nextLiveHop = firstHop;
       return;
     }
-    if (this.captureHops < this.nextLiveHop) return;
-    this.nextLiveHop = this.captureHops + LIVE_EVERY_HOPS;
-    const r = liveReading(this.joinCapture(), HOP, sr, this.options);
-    if (r) events.live.push(r);
+    if (hops < this.nextLiveHop) return;
+    this.nextLiveHop = hops + LIVE_EVERY_HOPS;
+    // Once the attack has been trimmed off a long capture, the whole buffer is settled tone.
+    const onset = this.trimmedHops ? -Math.round(SETTLE_S * sr) : HOP;
+    const r = liveReading(this.joinCapture(), onset, sr, this.options, this.captureMidi);
+    if (r) {
+      r.t = ((hops - 1) * HOP) / sr;
+      this.captureMidi = r.midi;
+      events.live.push(r);
+    }
   }
 
   private joinCapture(): Float32Array {
@@ -206,14 +256,30 @@ export class Analyzer {
     return samples;
   }
 
-  private finish(events: AnalyzerEvents): void {
-    this.capturing = false;
+  /** Reading of the capture so far: the whole strike, or for a long piano note its latest tone. */
+  private report(events: AnalyzerEvents): void {
     const samples = this.joinCapture();
-    this.capture = [];
-    this.captureHops = 0;
-    const preRoll = HOP; // one hop from before the onset
+    // One hop from before the onset; a trimmed piano capture is the latest tone only, all settled.
+    const preRoll = this.trimmedHops > 0 ? -Math.round(SETTLE_S * this.sampleRate) : HOP;
     const result = analyzeStrike(samples, preRoll, this.sampleRate, this.options, this.floorDb);
     if (result) events.strikes.push(result);
+    this.reportedAtHop = this.captureHops + this.trimmedHops;
+  }
+
+  private finish(events: AnalyzerEvents): void {
+    // A piano note already reported recently needs no second reading of the same tone.
+    const sinceReport = ((this.captureHops + this.trimmedHops - this.reportedAtHop) * HOP) / this.sampleRate;
+    if (this.reportedAtHop === 0 || sinceReport >= 0.5) this.report(events);
+    this.abandon();
+  }
+
+  private abandon(): void {
+    this.capturing = false;
+    this.capture = [];
+    this.captureHops = 0;
+    this.trimmedHops = 0;
+    this.reportedAtHop = 0;
+    this.captureMidi = null;
   }
 }
 
@@ -222,7 +288,7 @@ export class Analyzer {
  * the last LIVE_WINDOW_S. Less precise than analyzeStrike, but within a few
  * tenths of a second of the strike.
  */
-export function liveReading(samples: Samples, onset: number, sampleRate: number, options: AnalyzerOptions): LiveReading | null {
+export function liveReading(samples: Samples, onset: number, sampleRate: number, options: AnalyzerOptions, hintMidi: number | null = null): LiveReading | null {
   const sr = sampleRate;
   const settleStart = onset + Math.round(SETTLE_S * sr);
   const start = Math.max(settleStart, samples.length - Math.round(LIVE_WINDOW_S * sr));
@@ -234,8 +300,10 @@ export function liveReading(samples: Samples, onset: number, sampleRate: number,
   if (lockMidi != null) coarse = targetFreq(lockMidi, a4, stretch);
   else {
     const p = mpm(x.subarray(Math.max(0, x.length - 8192)), sr, mode.minFreq, mode.maxFreq);
-    if (!p || p.clarity < 0.6) return null;
-    coarse = p.freq;
+    if (p && p.clarity >= 0.6) coarse = p.freq;
+    // Beating unisons and a fading piano tone blur the period: stay on the key this strike already showed.
+    else if (mode.piano && hintMidi != null) coarse = targetFreq(hintMidi, a4, stretch);
+    else return null;
   }
   const refined = refineF0(x, sr, coarse, mode.piano ? 6 : 4, lockMidi != null ? 0.06 : 0.04, mode.piano);
   if (!Number.isFinite(refined.f0)) return null;
@@ -278,7 +346,7 @@ export function analyzeStrike(
   const trace: TracePoint[] = [];
   const win = refined.f0 < 45 ? 8192 : refined.f0 < 80 ? 4096 : 2048;
   const step = 1024;
-  for (let start = onset; start + win <= samples.length; start += step) {
+  for (let start = Math.max(0, onset); start + win <= samples.length; start += step) {
     const p = mpm(samples.subarray(start, start + win), sr, Math.max(20, targetHz / 2.5), Math.min(mode.maxFreq + 1000, targetHz * 2.5));
     if (!p || p.clarity < 0.6) continue;
     let f = p.freq;
@@ -300,9 +368,10 @@ export function analyzeStrike(
     locked: lockMidi != null,
     trace,
     harmonicsDb: refined.harmonicsDb,
-    peakDb: peakDb(samples.subarray(onset)),
+    peakDb: peakDb(samples.subarray(Math.max(0, onset))),
     noiseFloorDb,
     durationS: (samples.length - onset) / sr,
-    pickup: fitPickup(harmonicFrames(samples, onset, sr, refined.f0)),
+    // The pickup curve is a Rhodes tine model; a piano string has none.
+    pickup: mode.piano ? null : fitPickup(harmonicFrames(samples, onset, sr, refined.f0)),
   };
 }

@@ -40,7 +40,7 @@ export function Tune(p: TuneProps) {
   let comment = 'It will not tune itself.';
   if (c !== null) {
     comment = '';
-    if (live) comment = 'Still ringing. Final reading when it fades.';
+    if (live) comment = p.piano ? 'Ringing. Turn the pin and watch.' : 'Still ringing. Final reading when it fades.';
     if (inTol) {
       line = 'In tolerance.';
       if (!live) comment = 'Leave it alone.';
