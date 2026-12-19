@@ -1,6 +1,7 @@
 import { midiName } from '../analysis/notes';
 import { signed, statusOf, type Status } from '../format';
-import { KEY_RANGE, pickupStats, type Readings } from '../store';
+import type { KeyRange } from '../analysis/stretch';
+import { pickupStats, type Readings } from '../store';
 import { distanceToZone, zoneById, type ZoneId } from '../analysis/zones';
 import { Segmented } from './parts';
 
@@ -8,6 +9,9 @@ export type MapMeasure = 'pitch' | 'voicing' | 'pickup';
 
 export interface KeyMapProps {
   readings: Readings;
+  range: KeyRange;
+  /** Piano: only pitch is measured, voicing and pickup belong to the Rhodes. */
+  pitchOnly: boolean;
   target: 'reference' | ZoneId;
   tolerance: number;
   measure: MapMeasure;
@@ -35,9 +39,10 @@ export function KeyMap(p: KeyMapProps) {
   const limits: [number, number] = p.measure === 'pitch' ? [p.tolerance, 3] : p.measure === 'pickup' ? (p.target === 'reference' ? [0.1, 0.25] : [0.001, 0.15]) : [1, 3];
   const counts: Record<Status, number> = { good: 0, close: 0, out: 0, none: 0 };
   const rows: { label: string; keys: { midi: number; status: Status }[] }[] = [];
-  for (let start = KEY_RANGE.lowest; start <= KEY_RANGE.highest; start += 12) {
+  const range = p.range;
+  for (let start = range.lowest; start <= range.highest; start += 12) {
     const keys = [];
-    for (let m = start; m < start + 12 && m <= KEY_RANGE.highest; m++) {
+    for (let m = start; m < start + 12 && m <= range.highest; m++) {
       const status = statusOf(deviation(p.readings, p.measure, m, p.target), limits[0], limits[1]);
       counts[status]++;
       keys.push({ midi: m, status });
@@ -51,12 +56,14 @@ export function KeyMap(p: KeyMapProps) {
   return (
     <div class="map stack-16">
       <div class="col col-side map-controls">
-      <Segmented
-        label="Measure"
-        value={p.measure}
-        options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }, { value: 'pickup', label: 'Pickup' }]}
-        onChange={p.onMeasure}
-      />
+      {!p.pitchOnly && (
+        <Segmented
+          label="Measure"
+          value={p.measure}
+          options={[{ value: 'pitch', label: 'Pitch' }, { value: 'voicing', label: 'Voicing' }, { value: 'pickup', label: 'Pickup' }]}
+          onChange={p.onMeasure}
+        />
+      )}
       <div class="meta mono">
         {counts.good} in tolerance · {counts.close} close · {counts.out} need work · {counts.none} not measured
       </div>
@@ -106,7 +113,7 @@ export function KeyMap(p: KeyMapProps) {
           </div>
         </div>
       ) : (
-        <p class="muted">Tap a key for its reading. One row per octave, E1 to E7.</p>
+        <p class="muted">Tap a key for its reading. One row per octave, {range.label.replace('–', ' to ')}.</p>
       )}
       </div>
     </div>

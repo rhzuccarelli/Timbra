@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LevelEvent, LiveReading, StrikeResult } from './analysis/analyzer';
 import type { NoiseReport } from './analysis/noise';
 import { midiName } from './analysis/notes';
+import { keyRange, stretchOf } from './analysis/stretch';
 import { AudioEngine, listInputs, ScreenAwake, type EngineState } from './audio/engine';
 import { num } from './format';
-import { EMPTY_READINGS, KEY_RANGE, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
+import { EMPTY_READINGS, PICKUP_STRIKES, pickupStats, loadReadings, loadSettings, saveReadings, saveSettings, type Readings, type Settings as SettingsT } from './store';
 import { ListenBar } from './ui/ListenBar';
 import { KeyMap, type MapMeasure } from './ui/KeyMap';
 import { Noise } from './ui/Noise';
@@ -31,7 +32,7 @@ const TITLES: Record<Screen, [string, string]> = {
 
 export function App() {
   const [settings, setSettings] = useState<SettingsT>(loadSettings);
-  const [readings, setReadings] = useState<Readings>(loadReadings);
+  const [readings, setReadings] = useState<Readings>(() => loadReadings(settings.instrument));
   const [listening, setListening] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,11 +77,11 @@ export function App() {
               const list = [...(prev.pickup?.[r.midi] ?? []), r.pickup.offset].slice(-PICKUP_STRIKES);
               next.pickup = { ...prev.pickup, [r.midi]: list };
             }
-            saveReadings(next);
+            saveReadings(s.instrument, next);
             return next;
           });
           if (s.walk && !locked) {
-            if (r.midi === cur && Math.abs(r.cents) <= s.tolerance) setCurrentMidi(Math.min(KEY_RANGE.highest, cur + 1));
+            if (r.midi === cur && Math.abs(r.cents) <= s.tolerance) setCurrentMidi(Math.min(keyRange(s.instrument).highest, cur + 1));
           } else if (!locked) {
             setCurrentMidi(r.midi);
           }
@@ -89,10 +90,14 @@ export function App() {
     [],
   );
 
+  const piano = settings.instrument === 'piano';
+  const range = keyRange(settings.instrument);
+  const stretch = stretchOf(settings.instrument, settings.pianoSize);
   const lockMidi = settings.walk || lock ? currentMidi : null;
+  const analyzerOptions = { a4: settings.a4, lockMidi, stretch };
   useEffect(() => {
-    engine.setOptions({ a4: settings.a4, lockMidi });
-  }, [engine, settings.a4, lockMidi]);
+    engine.setOptions({ a4: settings.a4, lockMidi, stretch });
+  }, [engine, settings.a4, lockMidi, stretch]);
 
   useEffect(() => {
     void awake.set(listening && settings.keepAwake);
@@ -107,6 +112,15 @@ export function App() {
       return next;
     });
     if ('channel' in patch && patch.channel !== undefined) engine.setChannel(patch.channel);
+    if (patch.instrument && patch.instrument !== settings.instrument) {
+      // Each instrument has its own readings and keys.
+      setReadings(loadReadings(patch.instrument));
+      const r = keyRange(patch.instrument);
+      setCurrentMidi((m) => Math.max(r.lowest, Math.min(r.highest, m)));
+      setLast(null);
+      setSelected(null);
+      if (patch.instrument === 'piano') setMeasure('pitch');
+    }
     if ('deviceId' in patch && listening) void start(patch.deviceId ?? null);
   };
 
@@ -116,10 +130,10 @@ export function App() {
     try {
       let info;
       try {
-        info = await engine.start(deviceId, settings.channel, { a4: settings.a4, lockMidi });
+        info = await engine.start(deviceId, settings.channel, analyzerOptions);
       } catch (e) {
         // A saved device may be unplugged: fall back to the default input.
-        if (deviceId && e instanceof DOMException && e.name === 'OverconstrainedError') info = await engine.start(null, settings.channel, { a4: settings.a4, lockMidi });
+        if (deviceId && e instanceof DOMException && e.name === 'OverconstrainedError') info = await engine.start(null, settings.channel, analyzerOptions);
         else throw e;
       }
       setListening(true);
@@ -143,7 +157,7 @@ export function App() {
   }
 
   if (!listening) {
-    return <Start instrumentName={settings.instrumentName} a4={settings.a4} starting={starting} error={error} onStart={() => void start()} />;
+    return <Start instrumentName={settings.instrumentName} instrument={settings.instrument} pianoSize={settings.pianoSize} a4={settings.a4} starting={starting} error={error} onStart={() => void start()} />;
   }
 
   const [code, title] = TITLES[screen];
@@ -157,7 +171,7 @@ export function App() {
           <span class="strong">{title}</span>
         </div>
         <div class="pair-tight center">
-          <span class="meta mono nowrap muted">A4 {settings.a4}</span>
+          <span class="meta mono nowrap muted">A4 {settings.a4}{piano ? ' · stretch' : ''}</span>
           <button type="button" class={`btn ${screen === 'settings' ? 'outlined' : 'quiet'}`} onClick={() => setScreen('settings')}>
             Settings
           </button>
@@ -176,6 +190,9 @@ export function App() {
             lock={lock}
             tolerance={settings.tolerance}
             a4={settings.a4}
+            stretch={stretch}
+            range={range}
+            piano={piano}
             warning={warning}
             onWalk={() => update({ walk: !settings.walk })}
             onLock={() => setLock(!lock)}
@@ -198,18 +215,20 @@ export function App() {
               const offset = pickupStats(readings.pickup[last.midi])?.mean;
               const next = { ...readings, reference: { midi: last.midi, h2: last.harmonicsDb[1], offset } };
               setReadings(next);
-              saveReadings(next);
+              saveReadings(settings.instrument, next);
             }}
             onClearReference={() => {
               const next = { ...readings, reference: null };
               setReadings(next);
-              saveReadings(next);
+              saveReadings(settings.instrument, next);
             }}
           />
         )}
         {screen === 'map' && (
           <KeyMap
             readings={readings}
+            range={range}
+            pitchOnly={piano}
             target={settings.voicingTarget}
             tolerance={settings.tolerance}
             measure={measure}
@@ -240,14 +259,14 @@ export function App() {
             onChange={update}
             onClearReadings={() => {
               setReadings(EMPTY_READINGS);
-              saveReadings(EMPTY_READINGS);
+              saveReadings(settings.instrument, EMPTY_READINGS);
             }}
           />
         )}
       </main>
 
       <nav class="tabs" aria-label="Screens">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !(piano && t.id === 'voice')).map((t) => (
           <button type="button" class={`tab ${screen === t.id ? 'on' : ''}`} aria-current={screen === t.id ? 'page' : undefined} onClick={() => setScreen(t.id)}>
             <span class="meta mono">{t.index}</span>
             <span>{t.label}</span>

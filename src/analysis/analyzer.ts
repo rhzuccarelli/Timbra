@@ -1,4 +1,5 @@
-import { cents, freqToMidi, midiName, midiToFreq } from './notes';
+import { cents, midiName } from './notes';
+import { nearestKey, stretchCents, targetFreq, type Stretch } from './stretch';
 import { fitPickup, harmonicFrames, type PickupFit } from './pickup';
 import { mpm, refineF0, type Samples } from './pitch';
 import { NoiseMeter, type NoiseReport } from './noise';
@@ -7,6 +8,14 @@ export interface AnalyzerOptions {
   a4: number;
   /** Key to measure against. When null the nearest key is detected. */
   lockMidi: number | null;
+  /** Stretched octaves for an acoustic piano. Also widens the key range to 88 and reads the partials of a stiff string. */
+  stretch?: Stretch;
+}
+
+/** Search limits and partial model for the instrument. */
+function pitchMode(stretch: Stretch | undefined) {
+  const piano = !!stretch && stretch !== 'none';
+  return { piano, minFreq: piano ? 25 : 35, maxFreq: piano ? 4500 : 3000 };
 }
 
 export interface TracePoint {
@@ -20,6 +29,10 @@ export interface StrikeResult {
   name: string;
   f0: number;
   targetHz: number;
+  /** Cents the target sits off equal temperament (0 without stretch). */
+  stretchCents: number;
+  /** Inharmonicity of the string, when measured (piano only). */
+  inharmonicity: number;
   cents: number;
   locked: boolean;
   trace: TracePoint[];
@@ -215,18 +228,19 @@ export function liveReading(samples: Samples, onset: number, sampleRate: number,
   const start = Math.max(settleStart, samples.length - Math.round(LIVE_WINDOW_S * sr));
   const x = samples.subarray(start);
   if (x.length < 2048) return null;
-  const { a4, lockMidi } = options;
+  const { a4, lockMidi, stretch } = options;
+  const mode = pitchMode(stretch);
   let coarse: number;
-  if (lockMidi != null) coarse = midiToFreq(lockMidi, a4);
+  if (lockMidi != null) coarse = targetFreq(lockMidi, a4, stretch);
   else {
-    const p = mpm(x.subarray(Math.max(0, x.length - 8192)), sr);
+    const p = mpm(x.subarray(Math.max(0, x.length - 8192)), sr, mode.minFreq, mode.maxFreq);
     if (!p || p.clarity < 0.6) return null;
     coarse = p.freq;
   }
-  const refined = refineF0(x, sr, coarse, 4, lockMidi != null ? 0.06 : 0.04);
+  const refined = refineF0(x, sr, coarse, mode.piano ? 6 : 4, lockMidi != null ? 0.06 : 0.04, mode.piano);
   if (!Number.isFinite(refined.f0)) return null;
-  const midi = lockMidi ?? Math.round(freqToMidi(refined.f0, a4));
-  return { midi, name: midiName(midi), f0: refined.f0, cents: cents(refined.f0, midiToFreq(midi, a4)), t: (samples.length - onset) / sr };
+  const midi = lockMidi ?? nearestKey(refined.f0, a4, stretch);
+  return { midi, name: midiName(midi), f0: refined.f0, cents: cents(refined.f0, targetFreq(midi, a4, stretch)), t: (samples.length - onset) / sr };
 }
 
 /**
@@ -247,24 +261,25 @@ export function analyzeStrike(
   const settled = samples.subarray(settleStart, settleEnd);
   if (settled.length < 4096) return null;
 
-  const { a4, lockMidi } = options;
+  const { a4, lockMidi, stretch } = options;
+  const mode = pitchMode(stretch);
   let coarse: number;
   if (lockMidi != null) {
-    coarse = midiToFreq(lockMidi, a4);
+    coarse = targetFreq(lockMidi, a4, stretch);
   } else {
-    const p = mpm(settled.subarray(0, Math.min(settled.length, 8192)), sr);
+    const p = mpm(settled.subarray(0, Math.min(settled.length, 8192)), sr, mode.minFreq, mode.maxFreq);
     if (!p || p.clarity < 0.5) return null;
     coarse = p.freq;
   }
-  const refined = refineF0(settled, sr, coarse, 8, lockMidi != null ? 0.06 : 0.04);
-  const midi = lockMidi ?? Math.round(freqToMidi(refined.f0, a4));
-  const targetHz = midiToFreq(midi, a4);
+  const refined = refineF0(settled, sr, coarse, 8, lockMidi != null ? 0.06 : 0.04, mode.piano);
+  const midi = lockMidi ?? nearestKey(refined.f0, a4, stretch);
+  const targetHz = targetFreq(midi, a4, stretch);
 
   const trace: TracePoint[] = [];
-  const win = refined.f0 < 80 ? 4096 : 2048;
+  const win = refined.f0 < 45 ? 8192 : refined.f0 < 80 ? 4096 : 2048;
   const step = 1024;
   for (let start = onset; start + win <= samples.length; start += step) {
-    const p = mpm(samples.subarray(start, start + win), sr, Math.max(30, targetHz / 2.5), Math.min(4000, targetHz * 2.5));
+    const p = mpm(samples.subarray(start, start + win), sr, Math.max(20, targetHz / 2.5), Math.min(mode.maxFreq + 1000, targetHz * 2.5));
     if (!p || p.clarity < 0.6) continue;
     let f = p.freq;
     // Fold octave slips onto the measured key.
@@ -279,6 +294,8 @@ export function analyzeStrike(
     name: midiName(midi),
     f0: refined.f0,
     targetHz,
+    stretchCents: stretchCents(midi, stretch ?? 'none'),
+    inharmonicity: refined.inharmonicity,
     cents: cents(refined.f0, targetHz),
     locked: lockMidi != null,
     trace,
