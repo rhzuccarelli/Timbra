@@ -1,8 +1,8 @@
 import type { LiveReading, StrikeResult } from '../analysis/analyzer';
 import { SETTLE_S } from '../analysis/analyzer';
-import { midiName, midiToFreq } from '../analysis/notes';
+import { midiName } from '../analysis/notes';
+import { stretchCents, targetFreq, type KeyRange, type Stretch } from '../analysis/stretch';
 import { num, signed, statusOf } from '../format';
-import { KEY_RANGE } from '../store';
 import { Needle, Segmented, Tick, Toggle } from './parts';
 
 export interface TuneProps {
@@ -14,6 +14,10 @@ export interface TuneProps {
   lock: boolean;
   tolerance: 1 | 3 | 5;
   a4: number;
+  stretch: Stretch;
+  range: KeyRange;
+  /** Acoustic piano: strings and pins rather than tines and springs. */
+  piano: boolean;
   warning: string | null;
   onWalk: () => void;
   onLock: () => void;
@@ -40,11 +44,14 @@ export function Tune(p: TuneProps) {
     if (inTol) {
       line = 'In tolerance.';
       if (!live) comment = 'Leave it alone.';
-    } else if (c > 0) line = 'Sharp. Move the spring toward the tip.';
+    } else if (p.piano) line = c > 0 ? 'Sharp. Ease the pin down a touch.' : 'Flat. Bring the pin up.';
+    else if (c > 0) line = 'Sharp. Move the spring toward the tip.';
     else line = 'Flat. Move the spring toward the base.';
   }
 
-  let hint = 'The attack of a tine reads sharp, so it is ignored. The reading uses the settled tone.';
+  let hint = p.piano
+    ? 'Mute the other strings of the note with a felt strip or wedges, so one string sounds at a time. Then tune the rest of the unison to it by ear.'
+    : 'The attack of a tine reads sharp, so it is ignored. The reading uses the settled tone.';
   if (walkMovedOn) hint = `${shown!.name} done. Next: ${midiName(p.currentMidi)}. Strike it.`;
   else if (p.walk && !p.lock) hint = `Guided walk: tune ${midiName(p.currentMidi)} to ±${p.tolerance} cents, then it moves on.`;
   else if (p.lock) hint = `Locked on ${midiName(p.currentMidi)}. Neighbours ringing will not confuse it.`;
@@ -70,12 +77,15 @@ export function Tune(p: TuneProps) {
       <div class="col col-main tune-main">
       <div class="key-line section">
         <div class="stack-4">
-          <span class="meta mono muted">Key {midi - KEY_RANGE.lowest + 1}/73 · {num(midiToFreq(midi, p.a4), 2)} Hz</span>
+          <span class="meta mono muted">
+            Key {midi - p.range.lowest + 1}/{p.range.count} · {num(targetFreq(midi, p.a4, p.stretch), 2)} Hz
+            {p.stretch !== 'none' && ` · stretch ${signed(stretchCents(midi, p.stretch), 1)}`}
+          </span>
           <span class="name key-name">{midiName(midi)}</span>
         </div>
         <div class="pair-tight">
-          <button type="button" class="btn square" aria-label="Previous key" onClick={() => p.onKey(Math.max(KEY_RANGE.lowest, p.currentMidi - 1))}>←</button>
-          <button type="button" class="btn square" aria-label="Next key" onClick={() => p.onKey(Math.min(KEY_RANGE.highest, p.currentMidi + 1))}>→</button>
+          <button type="button" class="btn square" aria-label="Previous key" onClick={() => p.onKey(Math.max(p.range.lowest, p.currentMidi - 1))}>←</button>
+          <button type="button" class="btn square" aria-label="Next key" onClick={() => p.onKey(Math.min(p.range.highest, p.currentMidi + 1))}>→</button>
         </div>
       </div>
 

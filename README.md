@@ -12,7 +12,11 @@ Version 0.1 is the first milestone: the audio prototype with the tuning screen.
 | 02 Voice | Harmonics H1 to H8 of the last strike and the voicing value (H2 − H1 in dB). Capture a key as the reference and match the others to it. **Pickup curve (estimate)**: where the tine rests on the pickup's magnetic curve, and how far it swings, worked out from how the harmonics change as the note decays. Averages the last 3 strikes of each key. Five voicing zones (Hollow, Bell, Round, Warm, Mellow) are marked on the curve; pick one, or the reference key, as the target and Timbra tells you how far each tine is from it. |
 | 03 Map | All 73 keys of the Mark I, by octave: in tolerance, close, needs work, not measured. Pitch, voicing, or pickup offset against the target. Tap a key to tune it or start a guided walk there. |
 | 04 Noise | Noise floor, and signal to noise with a plain verdict (good from 60 dB, OK from 40 dB, below that too noisy) and what to do about it. Mains hum: 50 or 60 Hz and up to 8 harmonics, ground hum or buzz, with likely causes. A noise spectrum of the quiet between strikes, with hum lines and other steady tones (whine) marked. |
-| Settings | Input device, channel (mix, left or right, for stereo interfaces like the TP-7), A4, keep the screen awake. |
+| Settings | Instrument (Rhodes Mark I, or acoustic piano with stretch tuning), input device, channel (mix, left or right, for stereo interfaces like the TP-7), A4, keep the screen awake. |
+
+### Acoustic pianos
+
+Settings, Model: **Piano** switches Timbra to 88 keys (A0 to C8) with stretched octaves. Piano strings are stiff, so their overtones run sharp and octaves only sound clean when slightly wide; each key's target follows an average Railsback-style curve (`src/analysis/stretch.ts`), about −26 cents at A0 and +28 at C8 for a grand, 1.3 times that for an upright. A4 stays at the reference. The pitch reading fits the string's inharmonicity from its first six partials and reports the true fundamental, so a strong 3rd partial in the bass does not pull it sharp. Voice and the voicing and pickup measures are hidden for the piano, and its readings are kept apart from the Rhodes. Mute the other strings of each note and tune one string at a time, then the unison by ear.
 
 Turn the phone sideways on the Tune screen for large type at the bench.
 

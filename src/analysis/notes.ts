@@ -2,9 +2,6 @@
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 
-/** Rhodes Mark I 73: E1 (MIDI 28) to E7 (MIDI 100). */
-export const MARK_I_73 = { lowest: 28, highest: 100 } as const;
-
 export function midiName(midi: number): string {
   return NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
 }

@@ -60,3 +60,43 @@ export function rhodesStrike(o: SynthOptions): Float32Array {
   }
   return out;
 }
+
+export interface PianoOptions {
+  /** Frequency of the fundamental partial. */
+  f1: number;
+  /** Inharmonicity coefficient: partial k sits at k·f1·√(1 + B·k²). */
+  b: number;
+  sampleRate?: number;
+  seconds?: number;
+  /** Level of the fundamental relative to the other partials, e.g. 0.15 for a small upright's bass. */
+  fundamentalGain?: number;
+  noise?: number;
+  seed?: number;
+}
+
+/** A rough synthetic piano string: stiff-string partials, hammer thump, two-stage decay. */
+export function pianoStrike(o: PianoOptions): Float32Array {
+  const sr = o.sampleRate ?? 48000;
+  const n = Math.round((o.seconds ?? 1.6) * sr);
+  const out = new Float32Array(n);
+  const fg = o.fundamentalGain ?? 1;
+  const amps = [fg, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.08, 0.05, 0.03];
+  const noise = o.noise ?? 0.0005;
+  let seed = o.seed ?? 3;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647 - 0.5;
+  };
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    let v = noise * rand() + 0.3 * Math.exp(-t / 0.008) * rand();
+    for (let k = 1; k <= amps.length; k++) {
+      const fk = k * o.f1 * Math.sqrt(1 + o.b * k * k);
+      if (fk >= sr * 0.45) continue;
+      const env = (0.7 * Math.exp(-t / (0.25 / Math.sqrt(k))) + 0.3 * Math.exp(-t / (2 / Math.sqrt(k)))) * (1 - Math.exp(-t / 0.001));
+      v += 0.25 * env * amps[k - 1] * Math.sin(2 * Math.PI * fk * t + k);
+    }
+    out[i] = v;
+  }
+  return out;
+}

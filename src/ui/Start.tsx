@@ -1,6 +1,9 @@
+import { keyRange, type Instrument, type PianoSize } from '../analysis/stretch';
 import { Row, Section } from './parts';
 
-export function Start(props: { instrumentName: string; a4: number; starting: boolean; error: string | null; onStart: () => void }) {
+export function Start(props: { instrumentName: string; instrument: Instrument; pianoSize: PianoSize; a4: number; starting: boolean; error: string | null; onStart: () => void }) {
+  const piano = props.instrument === 'piano';
+  const range = keyRange(props.instrument);
   return (
     <main class="start">
       <div class="stack-28">
@@ -11,8 +14,8 @@ export function Start(props: { instrumentName: string; a4: number; starting: boo
         </div>
         <Section index="01" title="Instrument">
           <Row index="01.1" label="Name">{props.instrumentName}</Row>
-          <Row index="01.2" label="Keys"><span class="mono">73 · E1–E7</span></Row>
-          <Row index="01.3" label="Reference"><span class="mono">A4 {props.a4} Hz</span></Row>
+          <Row index="01.2" label="Keys"><span class="mono">{range.count} · {range.label}</span></Row>
+          <Row index="01.3" label="Reference"><span class="mono">A4 {props.a4} Hz{piano ? ` · stretch, ${props.pianoSize}` : ''}</span></Row>
         </Section>
       </div>
       <div class="stack-12">
